@@ -1,7 +1,10 @@
 'use strict';
 const EventEmitter = require('events');
+const path = require('path');
 const { api, RobloxError } = require('./roblox');
-const { logger, uuid, pool, extractCookie } = require('./util');
+const { DATA, logger, uuid, pool, extractCookie } = require('./util');
+const { parseProxy, formatProxy, maskProxy } = require('./proxy');
+const { proxyClientTag, proxyClientPath } = require('./proxyexe');
 const { sanitizePerf } = require('./perf');
 
 const log = logger('accounts');
@@ -17,6 +20,7 @@ function normalize(a) {
     group: a.group || 'Default',
     cookie: a.cookie || '',
     password: a.password || '',
+    proxy: typeof a.proxy === 'string' ? a.proxy : '', // socks5://user:pass@host:port or http://...; the login stays in the vault, the UI only gets a masked form
     status: a.status || 'unknown',     // valid | verify | invalid | banned | error | unknown
     statusMsg: a.statusMsg || '',
     robux: a.robux ?? null,
@@ -80,7 +84,7 @@ class AccountStore extends EventEmitter {
   session(acc) {
     let s = this.sessions.get(acc.id);
     if (!s) {
-      s = { cookie: acc.cookie, csrf: null };
+      s = { cookie: acc.cookie, csrf: null, proxy: acc.proxy || '' };
       s.onCookie = (c) => {
         const cur = this.get(acc.id);
         if (!cur) return;
@@ -91,14 +95,15 @@ class AccountStore extends EventEmitter {
       this.sessions.set(acc.id, s);
     }
     if (s.cookie !== acc.cookie) { s.cookie = acc.cookie; s.csrf = null; }
+    if ((s.proxy || '') !== (acc.proxy || '')) { s.proxy = acc.proxy || ''; s.csrf = null; }
     return s;
   }
 
   displayName(acc) { return acc.alias || acc.username || String(acc.userId); }
 
   publicView(acc) {
-    const { cookie, password, ...rest } = acc;
-    return { ...rest, hasPassword: !!password, cookieAgeDays: Math.floor((Date.now() - acc.cookieUpdatedAt) / 864e5), presence: this.presence.get(acc.userId) || null };
+    const { cookie, password, proxy, ...rest } = acc;
+    return { ...rest, hasPassword: !!password, proxyMasked: proxy ? maskProxy(proxy) : null, proxyExe: proxy ? proxyClientPath(path.join(DATA, 'proxy-clients'), proxyClientTag(acc)) : null, cookieAgeDays: Math.floor((Date.now() - acc.cookieUpdatedAt) / 864e5), presence: this.presence.get(acc.userId) || null };
   }
 
   /** Add or update from a cookie. Returns { account, created }. */
@@ -163,6 +168,11 @@ class AccountStore extends EventEmitter {
     if (!acc) throw new Error('account not found');
     for (const k of ['alias', 'description', 'group', 'password']) if (patch[k] !== undefined) acc[k] = String(patch[k]).slice(0, 2000);
     if (patch.main !== undefined) acc.main = !!patch.main;
+    if (patch.proxy !== undefined) {
+      const v = String(patch.proxy).trim();
+      acc.proxy = v ? formatProxy(parseProxy(v)) : ''; // throws on an invalid proxy, nothing is changed then
+      this.sessions.delete(id);
+    }
     if (patch.perf !== undefined) acc.perf = sanitizePerf(patch.perf);
     if (patch.fields && typeof patch.fields === 'object') acc.fields = { ...acc.fields, ...patch.fields };
     if (patch.keepAlive) acc.keepAlive = { ...acc.keepAlive, ...patch.keepAlive };
@@ -271,7 +281,7 @@ class AccountStore extends EventEmitter {
   async refreshCookie(acc) {
     const s = this.session(acc);
     const fresh = await api.refreshCookie(s);
-    const check = await api.getAuthenticated({ cookie: fresh });
+    const check = await api.getAuthenticated({ cookie: fresh, proxy: acc.proxy || '' });
     if (check.id !== acc.userId) throw new Error('refreshed cookie belongs to another user?!');
     acc.cookie = fresh; acc.cookieUpdatedAt = Date.now();
     if (!['banned', 'verify'].includes(acc.status)) acc.status = 'valid'; // a new cookie doesn't lift a ban or a check

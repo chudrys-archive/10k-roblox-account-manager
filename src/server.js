@@ -15,6 +15,7 @@ const vmmap = require('./vmmap');
 const scriptAudit = require('./scriptaudit');
 const { metricsKey } = require('./launcher');
 const { api } = require('./roblox');
+const { parseProxy, testProxy } = require('./proxy');
 const { PRESETS, byId: byPresetId, diffPreset, matchPreset, expandPreset } = require('./presets');
 const { resolveTarget, detectRoblox } = require('./launcher');
 const { findBrowser } = require('./browser');
@@ -414,7 +415,20 @@ class Server {
       })();
       return { started: true };
     });
-    this.route('POST', '/ui/accounts/:id/update', ({ params, body }) => c.accounts.publicView(c.accounts.update(acc(params.id).id, body)));
+    this.route('POST', '/ui/accounts/:id/proxy-test', async ({ params, body }) => {
+      const a = acc(params.id);
+      const typed = body && typeof body.proxy === 'string' ? body.proxy.trim() : '';
+      const which = typed || a.proxy;
+      if (!which) throw new HttpError(400, 'This account has no proxy');
+      try { parseProxy(which); } catch (e) { throw new HttpError(400, e.message); }
+      return testProxy(which);
+    });
+    this.route('POST', '/ui/accounts/:id/update', async ({ params, body }) => {
+      const view = c.accounts.publicView(c.accounts.update(acc(params.id).id, body));
+      // A changed proxy is applied to ProxiFyre right away, so a restart of its service never happens in the middle of a launch.
+      if (body && body.proxy !== undefined) view.proxyRule = await c.launcher.syncProxyRules();
+      return view;
+    });
     this.route('POST', '/ui/accounts/delete', ({ body }) => {
       const list = ids(body);
       for (const id of list) for (const i of c.launcher.byAccount(id)) c.launcher.kill([i.pid], 'account deleted').catch(() => {});

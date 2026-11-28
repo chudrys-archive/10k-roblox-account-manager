@@ -1164,6 +1164,12 @@ function openDetails(id) {
       <div><label class="f">Password ${a.hasPassword ? '(saved – blank keeps it)' : ''}</label><input id="d-pass" type="password" autocomplete="off"></div>
       <div><label class="f">Replace cookie</label><input id="d-cookie" autocomplete="off" placeholder="Paste a new .ROBLOSECURITY"></div>
     </div>
+    <label class="f">Proxy ${a.proxyMasked ? '(saved: ' + esc(a.proxyMasked.text) + (a.proxyMasked.hasAuth ? ' with login' : '') + ' - blank keeps it)' : '(none)'}<span class="muted"> - used for the manager's own requests for this account</span></label>
+    ${a.proxyExe ? `<div class="small muted" style="margin:0 0 6px">The game client runs from its own folder (<b>${esc(a.proxyExe)}</b>). The manager adds the matching ProxiFyre rule (SOCKS5, TCP and UDP) by itself when you save the proxy and before every launch, and stops the launch if that fails.</div>` : ''}
+    <div class="grid2">
+      <div><input id="d-proxy" autocomplete="off" placeholder="socks5://user:pass@host:port, http://host:port or host:port:user:pass"></div>
+      <div class="btn-row"><button class="btn sm" id="d-proxy-test" type="button">Test proxy</button><button class="btn sm" id="d-proxy-clear" type="button">Clear proxy</button><span class="small muted" id="d-proxy-result"></span></div>
+    </div>
     <label class="f">Custom fields (key=value per line – readable from the API)</label><textarea id="d-fields" style="min-height:60px">${esc(fields)}</textarea>
     <div class="toggle-row"><label class="switch"><input type="checkbox" id="d-afk" ${a.fields?.antiAfk === 'off' ? '' : 'checked'}><span></span></label><div class="txt">Anti-AFK for this account</div></div>
     <div class="toggle-row"><label class="switch"><input type="checkbox" id="d-main" ${a.main ? 'checked' : ''}><span></span></label><div class="txt">Main account<small>The one you play yourself. Left out of select-all, Close all and scheduled restarts.</small></div></div>
@@ -1185,6 +1191,19 @@ function openDetails(id) {
       <button class="btn sm danger" id="d-logout" title="Revokes this cookie on Roblox">${icon('logout')}Sign out</button>
     </div>
     <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn primary" id="d-save">Save</button></div>`);
+  bind($('#d-proxy-test', d), async () => {
+    const out = $('#d-proxy-result', d);
+    out.textContent = 'testing...';
+    try {
+      const r = await call(`/ui/accounts/${id}/proxy-test`, { proxy: $('#d-proxy', d).value.trim() });
+      out.textContent = r.ok ? `works (HTTP ${r.status}, ${r.ms} ms)` : `failed: ${r.error || 'HTTP ' + r.status}`;
+    } catch (e) { out.textContent = `failed: ${e.message}`; }
+  });
+  bind($('#d-proxy-clear', d), async () => {
+    const cleared = await call(`/ui/accounts/${id}/update`, { proxy: '' });
+    $('#d-proxy', d).value = '';
+    $('#d-proxy-result', d).textContent = cleared && cleared.proxyRule && !cleared.proxyRule.ok ? `cleared, but ProxiFyre: ${cleared.proxyRule.message}` : 'cleared';
+  });
   bind($('#d-save', d), async () => {
     const f = { antiAfk: $('#d-afk', d).checked ? 'on' : 'off' };
     for (const line of $('#d-fields', d).value.split('\n')) { const i = line.indexOf('='); if (i > 0) f[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
@@ -1192,8 +1211,10 @@ function openDetails(id) {
     const patch = { alias: $('#d-alias', d).value.trim(), description: $('#d-desc', d).value.trim(), group: $('#d-group', d).value.trim() || 'Default', fields: f,
       main: $('#d-main', d).checked, perf: { fpsCap: Number($('#d-fps', d).value), graphicsLevel: Number($('#d-gfx', d).value), windowWidth: pw || 0, windowHeight: ph || 0 } };
     if ($('#d-pass', d).value) patch.password = $('#d-pass', d).value;
+    if ($('#d-proxy', d).value.trim()) patch.proxy = $('#d-proxy', d).value.trim();
     if ($('#d-cookie', d).value.trim()) patch.cookie = $('#d-cookie', d).value.trim();
-    await call(`/ui/accounts/${id}/update`, patch);
+    const upd = await call(`/ui/accounts/${id}/update`, patch);
+    if (upd && upd.proxyRule && !upd.proxyRule.ok) toast('error', `Proxy saved, but ProxiFyre is not ready: ${upd.proxyRule.message}`);
     if (patch.cookie) await call('/ui/accounts/validate', { ids: [id] });
     toast('ok', 'Saved'); closeDialog();
   });

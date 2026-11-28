@@ -4,6 +4,8 @@ const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
 const { spawn, execFileSync } = require('child_process');
+const { proxyClientTag, ensureProxyClient } = require('./proxyexe');
+const { ProxiFyreSync } = require('./proxifyre');
 const EventEmitter = require('events');
 const { api, RobloxError } = require('./roblox');
 const { DATA, logger, sleep, atomicWrite, readJson } = require('./util');
@@ -337,8 +339,9 @@ function cancelledError(accountId) {
 }
 
 class Launcher extends EventEmitter {
-  constructor({ helper, settings, accounts, guard = null }) {
+  constructor({ helper, settings, accounts, guard = null, proxifyre = null }) {
     super();
+    this.proxifyreSync = proxifyre;
     this.helper = helper;
     this.settings = settings;
     this.accounts = accounts;
@@ -855,6 +858,25 @@ class Launcher extends EventEmitter {
     return this.cancelQueued(ids);
   }
 
+  /** The ProxiFyre config/service keeper, created on first use so accounts without a proxy never touch ProxiFyre. */
+  proxifyre() {
+    if (!this.proxifyreSync) this.proxifyreSync = new ProxiFyreSync({ clientsDir: path.join(DATA, 'proxy-clients'), stageDir: path.join(DATA, 'proxifyre'), backupDir: path.join(DATA, 'proxifyre') });
+    return this.proxifyreSync;
+  }
+
+  /** Applies every account's saved proxy to ProxiFyre. Never throws: the answer says whether ProxiFyre is ready. */
+  async syncProxyRules() {
+    try {
+      const r = await this.proxifyre().sync(this.accounts.list);
+      if (r.restarted) log.info(`ProxiFyre rules updated (${r.rules}) and its service restarted`);
+      const note = r.skipped.length ? ` Skipped: ${r.skipped.map((x) => `${x.name} (${x.reason})`).join('; ')}.` : '';
+      return { ok: true, message: `${r.rules} ProxiFyre rule(s) active.${note}`, restarted: r.restarted };
+    } catch (e) {
+      log.warn(`ProxiFyre sync failed: ${e.message}`);
+      return { ok: false, message: e.message };
+    }
+  }
+
   /** Ids of Main accounts that bulk close actions must leave alone (empty when the setting is off). */
   mainIds() {
     if (this.settings.get('closeAllKeepsMain') === false) return new Set();
@@ -927,6 +949,16 @@ class Launcher extends EventEmitter {
       await this.assertNoOtherClient();
     }
     await this.commitGate(name);
+    // A proxied account runs from its own folder (same client, normal file name), so a redirector can match it by program path. No folder, no launch.
+    let exePath = rbx.path;
+    if (acc.proxy) {
+      // Its ProxiFyre rule must be in place and the service running before the client starts, or the client would connect directly and show your own IP.
+      try { await this.proxifyre().ensureFor(acc, this.accounts.list); } catch (e) {
+        throw new Error(`${name}: its proxy rule could not be applied, so the launch was stopped instead of connecting without the proxy. ${e.message}`);
+      }
+      exePath = ensureProxyClient(rbx.path, proxyClientTag(acc), path.join(DATA, 'proxy-clients'));
+      log.info(`${name}: starting its own client folder ${path.dirname(exePath)} so its proxy rule can match the program path`);
+    }
     // Read the process list before minting the ticket, not between minting and launching: a slow helper
     // call in between would leave the ticket stale by the time the client redeems it.
     const before = new Set((await this.helper.procs()).map((p) => p.pid));
@@ -956,7 +988,7 @@ class Launcher extends EventEmitter {
     log.info(`launching ${name} -> ${target.label || target.type} (${reason}) via ${rbx.via}`);
     try {
       const env = clientEnv(DATA, accountId);
-      const child = spawn(rbx.path, [uri], { detached: true, stdio: 'ignore', windowsHide: false, env,
+      const child = spawn(exePath, [uri], { detached: true, stdio: 'ignore', windowsHide: false, env,
         ...(rbx.testBuild ? { cwd: path.dirname(rbx.path) } : {}),
       });
       if (rbx.testBuild) {

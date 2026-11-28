@@ -154,7 +154,7 @@ class LogWatcher extends EventEmitter {
     if (api && !s.graphicsApi) { s.graphicsApi = api; this.launcher.emit('change'); }
     let m = line.match(/! Joining game '([0-9a-f-]{36})' place (\d+)/i);
     if (m) {
-      Object.assign(s, { inGame: true, jobId: m[1].toLowerCase(), placeId: Number(m[2]), joinedAt: Date.now(), disconnectedAt: 0, code: 0, reason: '', tpFails: 0, rejoinLoop: false });
+      Object.assign(s, { inGame: true, jobId: m[1].toLowerCase(), placeId: Number(m[2]), joinedAt: Date.now(), disconnectedAt: 0, code: 0, reason: '', tpFails: 0, tpBusy: 0, tpReasonLast: '', rejoinLoop: false });
       this.emit('join', inst, s);
       this.launcher.emit('change');
       return;
@@ -188,13 +188,19 @@ class LogWatcher extends EventEmitter {
     }
     // After a disconnect the client retries the join about once a second. Repeated rejections without a
     // single successful join mean the retry will never work (account moderated, place closed): mark it dead.
-    if (/raiseTeleportInitFailedEvent: Teleport failed because/.test(line)) {
+    m = line.match(/raiseTeleportInitFailedEvent: Teleport failed because\s*(.*?)\s*$/);
+    if (m) {
+      // "The previous teleport is in processing (IsTeleporting)" is the client retrying while a join is still loading (a slow PC prints
+      // hundreds of them). It says nothing about the account, so it never counts as a rejection; a stuck client is restarted by the
+      // normal disconnect path instead of being declared moderated.
+      if (/previous teleport is in processing|IsTeleporting/i.test(m[1])) { s.tpBusy = (s.tpBusy || 0) + 1; return; }
+      s.tpReasonLast = m[1].slice(0, 100);
       s.tpFails = (s.tpFails || 0) + 1;
       if (s.tpFails >= 10 && !s.rejoinLoop) {
         s.rejoinLoop = true;
         s.inGame = false;
         if (!s.disconnectedAt) s.disconnectedAt = Date.now();
-        s.reason = 'reconnect failing (join rejected, account may be moderated)';
+        s.reason = 'reconnect failing (join rejected' + (s.tpReasonLast ? ': ' + s.tpReasonLast : ', account may be moderated') + ')';
         this.emit('disconnect', inst, s);
         this.launcher.emit('change');
       }

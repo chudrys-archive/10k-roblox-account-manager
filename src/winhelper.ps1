@@ -465,7 +465,7 @@ function Get-CommitState {
 $script:ProcInfo = @{}
 function Get-RobloxProcs {
   $list = New-Object System.Collections.ArrayList
-  $procsNow = @([System.Diagnostics.Process]::GetProcessesByName('RobloxPlayerBeta'))
+  $procsNow = @(Get-Process -Name 'RobloxPlayerBeta*' -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^RobloxPlayerBeta(_[A-Za-z0-9_-]+)?$' })
   $wins = [IramWin]::MainWindows([uint32[]]@($procsNow | ForEach-Object { [uint32]$_.Id }))
   $seen = @{}
   foreach ($p in $procsNow) {
@@ -633,8 +633,9 @@ while ($true) {
           try {
             $p = Get-Process -Id ([int]$x) -ErrorAction Stop
             if ($a.priority) { $p.PriorityClass = [System.Diagnostics.ProcessPriorityClass]([string]$a.priority) }
-            if ($a.trim) { [void][IramWin]::EmptyWorkingSet($p.Handle) }
             if ($a.noThrottle) { [void][IramWin]::NoPowerThrottle($p.Handle) }
+            # a refused trim (client running as admin, access denied) must not count as done
+            if ($a.trim -and -not [IramWin]::EmptyWorkingSet($p.Handle)) { throw 'EmptyWorkingSet refused' }
             $done++
           } catch { }
         }

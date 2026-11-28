@@ -33,3 +33,14 @@ test('ten rejected teleports in a row flag a rejoin loop, nine do not, a new joi
   assert.strictEqual(ten.s.inGame, false);
   assert.strictEqual(run([JOIN, ...Array(10).fill(TP_FAIL), JOIN]).s.rejoinLoop, false);
 });
+
+test('teleport retries that only say the previous teleport is still in processing never count as a rejected join', () => {
+  const BUSY = '2026-11-27T18:55:12.277Z,1.0,1,6,Error [FLog::CreatorError] Error: raiseTeleportInitFailedEvent: Teleport failed because The previous teleport is in processing (IsTeleporting)';
+  const r = run([JOIN, ...Array(500).fill(BUSY)]);
+  assert.strictEqual(r.s.rejoinLoop, false);
+  assert.strictEqual(r.s.tpFails, 0);
+  // real rejections still trip it, mixed in with busy retries, and the reason names the real cause
+  const mixed = run([JOIN, ...Array(300).fill(BUSY), ...Array(10).fill(TP_FAIL)]);
+  assert.strictEqual(mixed.s.rejoinLoop, true);
+  assert.match(mixed.s.reason, /Unauthorized/);
+});

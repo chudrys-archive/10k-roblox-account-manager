@@ -69,6 +69,15 @@ With x64 Node.js 22 or later installed, run `./tools/build-exe.ps1` from PowerSh
 
 The manager's version check and launcher selection are separate from Roblox Player's own update checks. The selected player can still start its updater or be refused an online join with [Roblox error 280](https://en.help.roblox.com/hc/en-us/articles/36792120219284-Error-Code-280-Your-version-of-Roblox-may-be-out-of-date-Please-update-Roblox-and-try-again). To inspect an older build's startup without downloads, use an offline VM with a copy of the version folder. In supported editions of Windows, you can use [Windows Sandbox with networking disabled](https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-configure-using-wsb-file). The manager's normal account launch requires a live Roblox authentication ticket.
 
+## One proxy per account (static residential / ISP, TCP and UDP)
+
+Details -> Proxy takes a `socks5://user:pass@host:port` proxy per account. The manager uses it for its own requests, and the game client is sent through the same proxy by [ProxiFyre](https://github.com/wiresock/proxifyre) (a Windows redirector that also carries UDP, which Roblox uses in game; Proxifier does not).
+
+- **Why a folder per account:** ProxiFyre matches a program by its full path, and Roblox blocks a renamed exe. A proxied account therefore starts from `data\proxy-clients\<account>\RobloxPlayerBeta.exe`, a mirror of the real Roblox folder made of hard links (no extra disk space, rebuilt after a Roblox update).
+- **Setup, once:** install ProxiFyre, open ProxiFyreUI, save any one rule, then run `tools\proxifyre-access.ps1` (one UAC prompt). It installs a SYSTEM helper task that the manager starts to apply rules, because ProxiFyre refuses to run when a normal user can write its config. Your own ProxiFyre rules are kept.
+- **After that it is automatic:** saving a proxy writes that account's rule and restarts the ProxiFyre service (this briefly drops other proxied clients, so save proxies before playing). Every launch checks that the rule is in place and the service is running, and stops instead of connecting without the proxy.
+- HTTP proxies cannot be used for the game client, so such an account refuses to launch.
+
 ## About captchas
 
 In **Settings → App → CAPTCHA simulator**, select **Run simulation** to generate a synthetic picture-selection challenge. The manager highlights its automatic choice and shows how the simulator responds to correct and incorrect selections. The entire test runs inside the local manager.

@@ -49,7 +49,7 @@ while ($true) {
 
   $managerAlive = $false
   try { $lock = Get-Content $lockFile -Raw -ErrorAction Stop | ConvertFrom-Json; $managerAlive = Test-Alive ([int]$lock.pid) } catch { }
-  $roblox = @(Get-Process -Name RobloxPlayerBeta -ErrorAction SilentlyContinue).Count
+  $roblox = @(Get-Process -Name 'RobloxPlayerBeta*' -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^RobloxPlayerBeta(_[A-Za-z0-9_-]+)?$' }).Count
   if (-not $managerAlive -and $roblox -eq 0) { $idleChecks++ } else { $idleChecks = 0 }
   if ($idleChecks -ge 3) { Write-HolderLog 'manager gone and no Roblox clients left; exiting'; break }
 

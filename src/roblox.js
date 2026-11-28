@@ -1,5 +1,6 @@
-'use strict';
+﻿'use strict';
 const { sleep, logger } = require('./util');
+const { proxiedFetch } = require('./proxy');
 
 const log = logger('roblox');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -16,6 +17,7 @@ class RobloxError extends Error {
 async function request(session, method, url, opts = {}) {
   const { body, headers = {}, retries = 3, returnResponse = false, timeoutMs = 20000 } = opts;
   session = session || {};
+  const doFetch = session.proxy ? (u, init) => proxiedFetch(u, init, session.proxy) : fetch;
   let csrfRetried = false;
   for (let attempt = 0; ; attempt++) {
     const h = { 'User-Agent': UA, Accept: 'application/json, text/plain, */*', ...headers };
@@ -24,7 +26,7 @@ async function request(session, method, url, opts = {}) {
     if (body !== undefined) h['Content-Type'] = 'application/json';
     let res;
     try {
-      res = await fetch(url, {
+      res = await doFetch(url, {
         method, headers: h, redirect: 'manual',
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(timeoutMs),
@@ -211,4 +213,4 @@ const api = {
     request(s, 'PATCH', `https://users.roblox.com/v1/users/${userId}/display-names`, { body: { newDisplayName } }),
 };
 
-module.exports = { isChallenge, api, RobloxError, UA };
+module.exports = { isChallenge, api, request, RobloxError, UA };
