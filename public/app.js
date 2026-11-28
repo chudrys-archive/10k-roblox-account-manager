@@ -155,6 +155,21 @@ function confirmDialog(title, text, { ok = 'Confirm', danger = false, check = ''
   });
 }
 
+/** ProxiFyre carries the game's traffic through each account's proxy. Offers the one-time setup (one Windows prompt) and follows it to the end. */
+async function offerProxySetup() {
+  if (!await confirmDialog('Set up proxy redirection?', 'ProxiFyre sends each account\'s game traffic through its own proxy, and it is not ready on this PC. Setup installs it if it is missing and asks Windows for permission once. After it says ready, launch again.', { ok: 'Set up now' })) return;
+  await call('/ui/proxifyre/setup', {});
+  toast('info', 'Setting up proxy redirection... answer the Windows prompt (it may be behind this window).');
+  for (let i = 0; i < 150; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const s = await call('/ui/proxifyre/status', {}).catch(() => null);
+    if (!s || s.setupRunning) continue;
+    if (s.ready) return toast('ok', 'Proxy redirection is ready. You can launch now.');
+    return toast('error', `Proxy redirection setup did not finish: ${(s.setup && s.setup.message) || s.message || 'no answer from the setup'}`);
+  }
+  toast('error', 'Proxy redirection setup took too long. Open an account\'s Details to see where it stands.');
+}
+
 function promptDialog(title, { value = '', placeholder = '', ok = 'Save', type = 'text', hint = '' } = {}) {
   return new Promise((resolve) => {
     let done = false;
@@ -765,6 +780,10 @@ function renderQueueBanner() {
 // ============================================================ actions
 const ACT = {
   async launch(ids) {
+    if (ids.some((id) => accById(id)?.proxyMasked)) {
+      const st = await call('/ui/proxifyre/status', {}).catch(() => null);
+      if (st && !st.setupRunning && (st.ok === false ? st.needsSetup : (!st.installed || !st.configured || !st.task))) return offerProxySetup();
+    }
     const { input, jobId } = launchInput();
     const r = await call('/ui/launch', { ids, input, jobId, sameServer: $('#same-server').checked });
     toast('info', `Launching ${r.queued} → ${r.target.label}`);
@@ -1231,9 +1250,11 @@ function openDetails(id) {
     if ($('#d-proxy', d).value.trim()) patch.proxy = $('#d-proxy', d).value.trim();
     if ($('#d-cookie', d).value.trim()) patch.cookie = $('#d-cookie', d).value.trim();
     const upd = await call(`/ui/accounts/${id}/update`, patch);
-    if (upd && upd.proxyRule && !upd.proxyRule.ok) toast('error', `Proxy saved, but ProxiFyre is not ready: ${upd.proxyRule.message}`);
+    const needSetup = !!(upd && upd.proxyRule && !upd.proxyRule.ok && upd.proxyRule.needsSetup);
+    if (upd && upd.proxyRule && !upd.proxyRule.ok && !needSetup) toast('error', `Proxy saved, but ProxiFyre is not ready: ${upd.proxyRule.message}`);
     if (patch.cookie) await call('/ui/accounts/validate', { ids: [id] });
     toast('ok', 'Saved'); closeDialog();
+    if (needSetup) offerProxySetup();
   });
   loadHistory(d, id);
   bind($('#d-browser', d), async () => { await call(`/ui/accounts/${id}/browser`, {}); toast('ok', 'Browser opened'); });

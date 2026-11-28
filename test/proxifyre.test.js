@@ -178,12 +178,13 @@ test('status: ready only with ProxiFyre installed, configured, the task present 
 
 test('startSetup runs the setup script once at a time and status shows its result', async () => {
   const t = setup(BASE);
+  const script = path.join(t.root, 'setup.ps1'); fs.writeFileSync(script, '');
   const calls = []; let exit;
   const handlers = {};
   const child = { on: (ev, fn) => { handlers[ev] = fn; } };
   const sync = new ProxiFyreSync({ dir: path.dirname(t.file), clientsDir: CLIENTS, stageDir: t.stageDir, resultDir: path.join(t.root, 'result'), exec: async () => ({ code: 0, out: 'STATE : 4 RUNNING' }), spawnImpl: (cmd, args) => { calls.push([cmd, args]); return child; } });
-  sync.startSetup({ script: 'C:\\x\\setup.ps1', data: 'C:\\data', user: 'PC\\me' });
-  sync.startSetup({ script: 'C:\\x\\setup.ps1', data: 'C:\\data', user: 'PC\\me' });
+  sync.startSetup({ script, data: 'C:\\data', user: 'PC\\me' });
+  sync.startSetup({ script, data: 'C:\\data', user: 'PC\\me' });
   assert.strictEqual(calls.length, 1);
   assert.ok(calls[0][1].includes('-Quiet') && calls[0][1].includes('PC\\me') && calls[0][1].includes('C:\\data'));
   assert.strictEqual((await sync.status()).setupRunning, true);
@@ -193,4 +194,38 @@ test('startSetup runs the setup script once at a time and status shows its resul
   const st = await sync.status();
   assert.strictEqual(st.setupRunning, false); assert.strictEqual(st.setup.message, 'nope');
   exit = 1; assert.strictEqual(exit, 1);
+});
+
+function setupHarness(spawnImpl, writeScript = true) {
+  const t = setup(BASE);
+  const script = path.join(t.root, 'setup.ps1'); if (writeScript) fs.writeFileSync(script, '');
+  const sync = new ProxiFyreSync({ dir: path.dirname(t.file), clientsDir: CLIENTS, stageDir: t.stageDir, resultDir: path.join(t.root, 'result'), exec: async () => ({ code: 0, out: 'STATE : 4 RUNNING' }), spawnImpl });
+  return { t, script, sync };
+}
+
+test('startSetup: a missing script, a PowerShell that cannot start and a script that ends without an answer are all recorded', async () => {
+  const a = setupHarness(() => { throw new Error('no spawn'); }, false);
+  a.sync.startSetup({ script: a.script, data: 'D', user: 'U' });
+  const sa = await a.sync.status();
+  assert.strictEqual(sa.setup.ok, false); assert.match(sa.setup.message, /script is missing/); assert.strictEqual(sa.setupRunning, false);
+
+  const b = setupHarness(() => { throw new Error('no spawn'); });
+  b.sync.startSetup({ script: b.script, data: 'D', user: 'U' });
+  assert.match((await b.sync.status()).setup.message, /Could not start PowerShell: no spawn/);
+
+  const h = {};
+  const c = setupHarness(() => ({ on: (ev, fn) => { h[ev] = fn; } }));
+  c.sync.startSetup({ script: c.script, data: 'D', user: 'U' });
+  h.exit(2);
+  const sc = await c.sync.status();
+  assert.strictEqual(sc.setupRunning, false); assert.match(sc.setup.message, /exit code 2\) without an answer/);
+});
+
+test('a missing ProxiFyre points at the in-app setup and is marked as needing it', async () => {
+  const t = setup(null);
+  await assert.rejects(t.sync.sync([acc('alpha', S5('u1'))]), (e) => e.needsSetup === true && /Set up proxy redirection/.test(e.message));
+  const t2 = setup(BASE, { noTask: true });
+  await assert.rejects(t2.sync.sync([acc('alpha', S5('u1'))]), (e) => e.needsSetup === true);
+  const t3 = setup(BASE, { taskFails: 'bad' });
+  await assert.rejects(t3.sync.sync([acc('alpha', S5('u1'))]), (e) => e.needsSetup === false);
 });

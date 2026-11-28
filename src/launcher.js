@@ -883,7 +883,7 @@ class Launcher extends EventEmitter {
       return { ok: true, message: `${r.rules} ProxiFyre rule(s) active.${note}`, restarted: r.restarted };
     } catch (e) {
       log.warn(`ProxiFyre sync failed: ${e.message}`);
-      return { ok: false, message: e.message };
+      return { ok: false, message: e.message, needsSetup: !!e.needsSetup };
     }
   }
 

@@ -29,7 +29,7 @@ const PLACEHOLDER = {
 const APPLY_TIMEOUT_MS = 90000;
 
 class ProxiFyreError extends Error {
-  constructor(message, code) { super(message); this.name = 'ProxiFyreError'; this.code = code; }
+  constructor(message, code) { super(message); this.name = 'ProxiFyreError'; this.code = code; this.needsSetup = code === 'not-installed' || code === 'no-task'; }
 }
 
 const norm = (p) => String(p).replace(/\//g, '\\').toLowerCase();
@@ -107,7 +107,7 @@ class ProxiFyreSync {
 
   async state() {
     const r = await this.exec('sc.exe', ['query', SERVICE]);
-    if (r.code === 1060) throw new ProxiFyreError('The ProxiFyre service is not installed. Install ProxiFyre first.', 'not-installed');
+    if (r.code === 1060) throw new ProxiFyreError(`ProxiFyre is not installed on this PC. ${SETUP_HINT}`, 'not-installed');
     const m = /STATE\s*:\s*(\d+)/.exec(r.out);
     if (!m) throw new ProxiFyreError(`Could not read the ProxiFyre service state (sc exit ${r.code}).`, 'service');
     return STATES[m[1]] || 'other';
@@ -116,7 +116,7 @@ class ProxiFyreSync {
   readConfig() {
     let text;
     try { text = this.fs.readFileSync(this.configFile, 'utf8'); } catch (e) {
-      if (e.code === 'ENOENT') throw new ProxiFyreError(`ProxiFyre is not set up: ${this.configFile} does not exist. Install ProxiFyre and save one rule in its window first.`, 'not-installed');
+      if (e.code === 'ENOENT') throw new ProxiFyreError(`ProxiFyre is not set up on this PC (no ${this.configFile}). ${SETUP_HINT}`, 'not-installed');
       throw new ProxiFyreError(`Cannot read ${this.configFile}: ${e.message}`, 'read');
     }
     let cfg;
@@ -174,11 +174,21 @@ class ProxiFyreSync {
   /** Starts the one-time setup script (it asks Windows for administrator rights itself). Returns at once; status() shows the progress. */
   startSetup({ script, data, user }) {
     if (this.setupRun) return;
-    try { this.fs.unlinkSync(path.join(this.stageDir, 'setup-result.json')); } catch { /* none yet */ }
-    const child = this.spawnImpl('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-User', user, '-Data', data, '-Dir', this.dir, '-Quiet'], { windowsHide: true, stdio: 'ignore' });
+    const resultFile = path.join(this.stageDir, 'setup-result.json');
+    const record = (ok, message) => { try { this.fs.mkdirSync(this.stageDir, { recursive: true }); this.fs.writeFileSync(resultFile, JSON.stringify({ ok, message, at: new Date().toISOString() })); } catch { /* the status then shows no result */ } };
+    try { this.fs.unlinkSync(resultFile); } catch { /* none yet */ }
+    if (!this.fs.existsSync(script)) { record(false, `The setup script is missing: ${script}`); return; }
+    let child;
+    try { child = this.spawnImpl('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-User', user, '-Data', data, '-Dir', this.dir, '-Quiet'], { windowsHide: true, stdio: 'ignore' });
+    } catch (e) { record(false, `Could not start PowerShell: ${e.message}`); return; }
     this.setupRun = { startedAt: Date.now() };
-    const done = () => { this.setupRun = null; };
-    child.on('exit', done); child.on('error', done);
+    const done = (code) => {
+      this.setupRun = null;
+      // The script writes its own answer. No answer means it never got that far, and the exit code is the only clue left.
+      if (!this.fs.existsSync(resultFile)) record(false, `The setup script ended (exit code ${code}) without an answer.`);
+    };
+    child.on('exit', done);
+    child.on('error', (e) => { this.setupRun = null; record(false, `Could not start PowerShell: ${e.message}`); });
   }
 
   /** Brings the config and the service in line with the accounts. Calls run one after another. */
