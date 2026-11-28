@@ -423,6 +423,8 @@ class Server {
       try { parseProxy(which); } catch (e) { throw new HttpError(400, e.message); }
       return testProxy(which);
     });
+    this.route('POST', '/ui/proxifyre/status', async () => c.launcher.proxifyreStatus());
+    this.route('POST', '/ui/proxifyre/setup', async () => { c.launcher.startProxifyreSetup(); return { started: true }; });
     this.route('POST', '/ui/accounts/:id/update', async ({ params, body }) => {
       const view = c.accounts.publicView(c.accounts.update(acc(params.id).id, body));
       // A changed proxy is applied to ProxiFyre right away, so a restart of its service never happens in the middle of a launch.

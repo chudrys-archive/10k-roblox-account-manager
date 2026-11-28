@@ -1166,6 +1166,7 @@ function openDetails(id) {
     </div>
     <label class="f">Proxy ${a.proxyMasked ? '(saved: ' + esc(a.proxyMasked.text) + (a.proxyMasked.hasAuth ? ' with login' : '') + ' - blank keeps it)' : '(none)'}<span class="muted"> - used for the manager's own requests for this account</span></label>
     ${a.proxyExe ? `<div class="small muted" style="margin:0 0 6px">The game client runs from its own folder (<b>${esc(a.proxyExe)}</b>). The manager adds the matching ProxiFyre rule (SOCKS5, TCP and UDP) by itself when you save the proxy and before every launch, and stops the launch if that fails.</div>` : ''}
+    <div class="small" id="d-pfy" style="margin:0 0 6px"></div>
     <div class="grid2">
       <div><input id="d-proxy" autocomplete="off" placeholder="socks5://user:pass@host:port, http://host:port or host:port:user:pass"></div>
       <div class="btn-row"><button class="btn sm" id="d-proxy-test" type="button">Test proxy</button><button class="btn sm" id="d-proxy-clear" type="button">Clear proxy</button><span class="small muted" id="d-proxy-result"></span></div>
@@ -1204,6 +1205,22 @@ function openDetails(id) {
     $('#d-proxy', d).value = '';
     $('#d-proxy-result', d).textContent = cleared && cleared.proxyRule && !cleared.proxyRule.ok ? `cleared, but ProxiFyre: ${cleared.proxyRule.message}` : 'cleared';
   });
+  const pfy = $('#d-pfy', d);
+  const pfyShow = (s) => {
+    if (!s || s.ok === false) { pfy.innerHTML = `<span class="muted">Proxy redirection: ${esc((s && s.message) || 'status unknown')}</span>`; return; }
+    if (s.setupRunning) { pfy.innerHTML = '<span class="muted">Setting up proxy redirection... answer the Windows prompt (it may be behind this window).</span>'; return; }
+    if (s.ready) { pfy.innerHTML = '<span class="muted">Proxy redirection is ready (ProxiFyre is running).</span>'; return; }
+    const why = s.setup && s.setup.ok === false ? ` Last try: ${esc(s.setup.message)}` : (!s.installed ? ' ProxiFyre is not installed; setup installs it.' : '');
+    pfy.innerHTML = `<span class="muted">Proxy redirection is not set up.${why}</span> <button class="btn sm" id="d-pfy-setup" type="button">Set up proxy redirection</button>`;
+    bind($('#d-pfy-setup', d), async () => { await call('/ui/proxifyre/setup', {}); pfyPoll(0); });
+  };
+  const pfyPoll = async (n) => {
+    if (!d.isConnected) return;
+    const s = await call('/ui/proxifyre/status', {}).catch(() => null);
+    pfyShow(s);
+    if (s && s.setupRunning && n < 150) setTimeout(() => pfyPoll(n + 1), 2000);
+  };
+  pfyPoll(0);
   bind($('#d-save', d), async () => {
     const f = { antiAfk: $('#d-afk', d).checked ? 'on' : 'off' };
     for (const line of $('#d-fields', d).value.split('\n')) { const i = line.indexOf('='); if (i > 0) f[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }

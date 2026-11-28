@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { parseProxy } = require('./proxy');
 const { proxyClientTag, proxyClientPath } = require('./proxyexe');
 
@@ -16,7 +16,16 @@ const TASK = 'IRAM ProxiFyre Apply';
 const ID_PREFIX = 'iram-';
 const DEFAULT_DIR = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'ProxiFyre');
 const DEFAULT_RESULT_DIR = path.join(process.env.ProgramData || 'C:\\ProgramData', 'IsaRobloxManager', 'proxifyre');
-const SETUP_HINT = 'Run tools\\proxifyre-access.ps1 once (one Windows UAC prompt) to install the helper task that applies ProxiFyre rules.';
+const SETUP_HINT = 'Open the account\'s Details, go to Proxy and click "Set up proxy redirection" (one Windows prompt).';
+// ProxiFyre will not start with an empty rule list, so a list that would be empty keeps one rule for a program that never runs.
+const PLACEHOLDER = {
+  id: `${ID_PREFIX}placeholder`,
+  appNames: [path.join(process.env.ProgramData || 'C:\\ProgramData', 'IsaRobloxManager', 'placeholder', 'never-runs.exe')],
+  socks5ProxyEndpoint: '127.0.0.1:9',
+  socks5Transport: 'TCP',
+  supportedProtocols: ['TCP'],
+  supportedAddressFamilies: ['IPv4'],
+};
 const APPLY_TIMEOUT_MS = 90000;
 
 class ProxiFyreError extends Error {
@@ -65,7 +74,9 @@ function mergeConfig(existing, rules) {
   const own = (p) => typeof (p && p.id) === 'string' && p.id.startsWith(ID_PREFIX);
   const keep = (Array.isArray(existing.proxies) ? existing.proxies : [])
     .filter((p) => !own(p) && !(Array.isArray(p.appNames) && p.appNames.some((n) => paths.has(norm(n)))));
-  return { ...existing, proxies: [...rules, ...keep] };
+  const proxies = [...rules, ...keep];
+  if (!proxies.length) proxies.push({ ...PLACEHOLDER });
+  return { ...existing, proxies };
 }
 
 /** A restart is needed only when a rule is new or different from what the file already holds. Removing a rule never needs one. */
@@ -85,11 +96,11 @@ function defaultExec(file, args) {
 const STATES = { 1: 'stopped', 2: 'starting', 3: 'stopping', 4: 'running' };
 
 class ProxiFyreSync {
-  constructor({ dir = DEFAULT_DIR, clientsDir, stageDir, resultDir = DEFAULT_RESULT_DIR, backupDir = null, exec = defaultExec, fsImpl = fs, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), applyTimeoutMs = APPLY_TIMEOUT_MS } = {}) {
+  constructor({ dir = DEFAULT_DIR, clientsDir, stageDir, resultDir = DEFAULT_RESULT_DIR, backupDir = null, exec = defaultExec, spawnImpl = spawn, fsImpl = fs, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), applyTimeoutMs = APPLY_TIMEOUT_MS } = {}) {
     if (!clientsDir) throw new Error('clientsDir is required');
     if (!stageDir) throw new Error('stageDir is required');
     this.dir = dir; this.clientsDir = clientsDir; this.stageDir = stageDir; this.resultDir = resultDir; this.backupDir = backupDir;
-    this.exec = exec; this.fs = fsImpl; this.sleep = sleep; this.applyTimeoutMs = applyTimeoutMs;
+    this.exec = exec; this.spawnImpl = spawnImpl; this.setupRun = null; this.fs = fsImpl; this.sleep = sleep; this.applyTimeoutMs = applyTimeoutMs;
     this.configFile = path.join(dir, 'app-config.json');
     this.chain = Promise.resolve();
   }
@@ -147,6 +158,29 @@ class ProxiFyreSync {
     }
   }
 
+  /** What the UI needs to know: is ProxiFyre installed, configured and running, and is the helper task there. */
+  async status() {
+    const exists = (f) => { try { this.fs.accessSync(f); return true; } catch { return false; } };
+    const installed = exists(path.join(this.dir, 'ProxiFyre.exe'));
+    const configured = exists(this.configFile);
+    let service = 'missing';
+    try { service = await this.state(); } catch (e) { service = e.code === 'not-installed' ? 'missing' : 'unknown'; }
+    const task = (await this.exec('schtasks.exe', ['/query', '/tn', TASK])).code === 0;
+    let setup = null;
+    try { setup = JSON.parse(this.fs.readFileSync(path.join(this.stageDir, 'setup-result.json'), 'utf8').replace(/^\uFEFF/, '')); } catch { /* no setup has run */ }
+    return { installed, configured, service, task, ready: installed && configured && task && service === 'running', setupRunning: !!this.setupRun, setup };
+  }
+
+  /** Starts the one-time setup script (it asks Windows for administrator rights itself). Returns at once; status() shows the progress. */
+  startSetup({ script, data, user }) {
+    if (this.setupRun) return;
+    try { this.fs.unlinkSync(path.join(this.stageDir, 'setup-result.json')); } catch { /* none yet */ }
+    const child = this.spawnImpl('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-User', user, '-Data', data, '-Dir', this.dir, '-Quiet'], { windowsHide: true, stdio: 'ignore' });
+    this.setupRun = { startedAt: Date.now() };
+    const done = () => { this.setupRun = null; };
+    child.on('exit', done); child.on('error', done);
+  }
+
   /** Brings the config and the service in line with the accounts. Calls run one after another. */
   sync(accounts) {
     const run = this.chain.then(() => this.syncNow(accounts));
@@ -192,4 +226,4 @@ class ProxiFyreSync {
   }
 }
 
-module.exports = { ProxiFyreSync, ProxiFyreError, managedRules, mergeConfig, restartNeeded, canon, SERVICE, TASK, DEFAULT_DIR, DEFAULT_RESULT_DIR, ID_PREFIX, SETUP_HINT };
+module.exports = { PLACEHOLDER, ProxiFyreSync, ProxiFyreError, managedRules, mergeConfig, restartNeeded, canon, SERVICE, TASK, DEFAULT_DIR, DEFAULT_RESULT_DIR, ID_PREFIX, SETUP_HINT };

@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { ProxiFyreSync, managedRules, mergeConfig, restartNeeded } = require('../src/proxifyre');
+const { ProxiFyreSync, managedRules, mergeConfig, restartNeeded, PLACEHOLDER } = require('../src/proxifyre');
 
 const CLIENTS = path.join('C:', 'data', 'proxy-clients');
 const acc = (username, proxy, extra = {}) => ({ id: `id-${username}`, userId: 1, username, proxy, ...extra });
@@ -22,6 +22,7 @@ function setup(initial, { state = 'running', noTask = false, denied = false, tas
   const exec = async (cmd, args) => {
     m.calls.push(`${cmd} ${args[0]}`);
     if (cmd === 'sc.exe') return { code: 0, out: `STATE              : ${{ stopped: 1, running: 4 }[m.state]}  ${m.state.toUpperCase()}` };
+    if (args[0] === '/query') return { code: noTask ? 1 : 0, out: '' };
     if (noTask) return { code: 1, out: 'ERROR: The system cannot find the file specified.' };
     if (denied) return { code: 1, out: 'ERROR: Access is denied.' };
     const req = JSON.parse(fs.readFileSync(path.join(stageDir, 'request.json'), 'utf8'));
@@ -102,7 +103,7 @@ test('sync: a stopped service with an unchanged config is started through the ta
 
 test('sync: a missing helper task is reported with the setup hint', async () => {
   const t = setup(BASE, { noTask: true });
-  await assert.rejects(t.sync.sync([acc('alpha', S5('u1'))]), (e) => e.code === 'no-task' && /proxifyre-access\.ps1/.test(e.message));
+  await assert.rejects(t.sync.sync([acc('alpha', S5('u1'))]), (e) => e.code === 'no-task' && /Set up proxy redirection/.test(e.message));
   assert.deepStrictEqual(t.read().proxies, [], 'the manager never edits the config itself');
 });
 
@@ -144,4 +145,52 @@ test('ensureFor: passes for a SOCKS5 account, refuses an HTTP one (it would conn
   const a = acc('alpha', S5('u1')); const w = acc('web', 'http://1.2.3.4:80');
   await t.sync.ensureFor(a, [a, w]);
   await assert.rejects(t.sync.ensureFor(w, [a, w]), (e) => e.code === 'no-rule' && /HTTP/.test(e.message));
+});
+
+test('mergeConfig never leaves the rule list empty (ProxiFyre will not start with none)', () => {
+  const m = mergeConfig({ ...BASE, proxies: [] }, []);
+  assert.deepStrictEqual(m.proxies.map((p) => p.id), [PLACEHOLDER.id]);
+  const { rules } = managedRules([acc('alpha', S5('u1'))], CLIENTS);
+  assert.deepStrictEqual(mergeConfig(m, rules).proxies.map((p) => p.id), ['iram-alpha'], 'the placeholder goes away once a real rule exists');
+  assert.deepStrictEqual(mergeConfig(mergeConfig(BASE, rules), []).proxies.map((p) => p.id), [PLACEHOLDER.id]);
+});
+
+test('sync: removing the last proxy leaves the placeholder, rewrites the file, and does not restart', async () => {
+  const t = setup(BASE);
+  await t.sync.sync([acc('alpha', S5('u1'))]);
+  const before = t.m.restarts;
+  const r = await t.sync.sync([acc('alpha', '')]);
+  assert.strictEqual(r.fileChanged, true); assert.strictEqual(t.m.restarts, before);
+  assert.deepStrictEqual(t.read().proxies.map((p) => p.id), [PLACEHOLDER.id]);
+});
+
+test('status: ready only with ProxiFyre installed, configured, the task present and the service running', async () => {
+  const t = setup(BASE);
+  fs.writeFileSync(path.join(path.dirname(t.file), 'ProxiFyre.exe'), 'x');
+  const s1 = await t.sync.status();
+  assert.deepStrictEqual([s1.installed, s1.configured, s1.service, s1.task, s1.ready], [true, true, 'running', true, true]);
+  t.m.state = 'stopped';
+  assert.strictEqual((await t.sync.status()).ready, false);
+  const bare = setup(null, { noTask: true });
+  const s2 = await bare.sync.status();
+  assert.deepStrictEqual([s2.installed, s2.configured, s2.task, s2.ready], [false, false, false, false]);
+});
+
+test('startSetup runs the setup script once at a time and status shows its result', async () => {
+  const t = setup(BASE);
+  const calls = []; let exit;
+  const handlers = {};
+  const child = { on: (ev, fn) => { handlers[ev] = fn; } };
+  const sync = new ProxiFyreSync({ dir: path.dirname(t.file), clientsDir: CLIENTS, stageDir: t.stageDir, resultDir: path.join(t.root, 'result'), exec: async () => ({ code: 0, out: 'STATE : 4 RUNNING' }), spawnImpl: (cmd, args) => { calls.push([cmd, args]); return child; } });
+  sync.startSetup({ script: 'C:\\x\\setup.ps1', data: 'C:\\data', user: 'PC\\me' });
+  sync.startSetup({ script: 'C:\\x\\setup.ps1', data: 'C:\\data', user: 'PC\\me' });
+  assert.strictEqual(calls.length, 1);
+  assert.ok(calls[0][1].includes('-Quiet') && calls[0][1].includes('PC\\me') && calls[0][1].includes('C:\\data'));
+  assert.strictEqual((await sync.status()).setupRunning, true);
+  fs.mkdirSync(t.stageDir, { recursive: true });
+  fs.writeFileSync(path.join(t.stageDir, 'setup-result.json'), JSON.stringify({ ok: false, message: 'nope' }));
+  handlers.exit(1);
+  const st = await sync.status();
+  assert.strictEqual(st.setupRunning, false); assert.strictEqual(st.setup.message, 'nope');
+  exit = 1; assert.strictEqual(exit, 1);
 });

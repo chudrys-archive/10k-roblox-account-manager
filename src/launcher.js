@@ -864,6 +864,16 @@ class Launcher extends EventEmitter {
     return this.proxifyreSync;
   }
 
+  async proxifyreStatus() {
+    try { return { ok: true, ...(await this.proxifyre().status()) }; } catch (e) { return { ok: false, message: e.message }; }
+  }
+
+  /** Opens the one-time setup (one Windows prompt). The UI polls proxifyreStatus() afterwards. */
+  startProxifyreSetup() {
+    const u = os.userInfo();
+    this.proxifyre().startSetup({ script: path.join(__dirname, 'proxifyre-setup.ps1'), data: DATA, user: `${process.env.USERDOMAIN || os.hostname()}\\${u.username}` });
+  }
+
   /** Applies every account's saved proxy to ProxiFyre. Never throws: the answer says whether ProxiFyre is ready. */
   async syncProxyRules() {
     try {
