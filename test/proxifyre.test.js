@@ -229,3 +229,31 @@ test('a missing ProxiFyre points at the in-app setup and is marked as needing it
   const t3 = setup(BASE, { taskFails: 'bad' });
   await assert.rejects(t3.sync.sync([acc('alpha', S5('u1'))]), (e) => e.needsSetup === false);
 });
+
+test('sync: a removed account\'s rule leaves the file, and restartOnRemoval also restarts the service', async () => {
+  const t1 = setup(BASE);
+  const both = [acc('alpha', S5('u1')), acc('beta', S5('u2'))];
+  await t1.sync.sync(both);
+  const before = t1.m.restarts;
+  const r = await t1.sync.sync([acc('alpha', S5('u1'))]);
+  assert.deepStrictEqual(t1.read().proxies.map((p) => p.id), ['iram-alpha']);
+  assert.strictEqual(r.restarted, false); assert.strictEqual(t1.m.restarts, before, 'a plain removal does not restart');
+
+  const t2 = setup(BASE);
+  await t2.sync.sync(both);
+  const b2 = t2.m.restarts;
+  const r2 = await t2.sync.sync([acc('alpha', S5('u1'))], { restartOnRemoval: true });
+  assert.deepStrictEqual(t2.read().proxies.map((p) => p.id), ['iram-alpha']);
+  assert.strictEqual(r2.restarted, true); assert.strictEqual(t2.m.restarts, b2 + 1);
+});
+
+test('sync: restartOnRemoval does not restart when nothing was removed, and deleting the last proxied account leaves the placeholder', async () => {
+  const t1 = setup(BASE);
+  await t1.sync.sync([acc('alpha', S5('u1'))]);
+  const before = t1.m.restarts;
+  const r = await t1.sync.sync([acc('alpha', S5('u1'))], { restartOnRemoval: true });
+  assert.strictEqual(r.restarted, false); assert.strictEqual(t1.m.restarts, before);
+  const r2 = await t1.sync.sync([], { restartOnRemoval: true });
+  assert.deepStrictEqual(t1.read().proxies.map((p) => p.id), [PLACEHOLDER.id]);
+  assert.strictEqual(r2.restarted, true);
+});

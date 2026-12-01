@@ -431,10 +431,16 @@ class Server {
       if (body && body.proxy !== undefined) view.proxyRule = await c.launcher.syncProxyRules();
       return view;
     });
-    this.route('POST', '/ui/accounts/delete', ({ body }) => {
+    this.route('POST', '/ui/accounts/delete', async ({ body }) => {
       const list = ids(body);
+      const hadProxy = list.some((id) => { const a = c.accounts.get(id); return a && a.proxy; });
       for (const id of list) for (const i of c.launcher.byAccount(id)) c.launcher.kill([i.pid], 'account deleted').catch(() => {});
-      return { removed: c.accounts.remove(list) };
+      const removed = c.accounts.remove(list);
+      const res = { removed };
+      // Their ProxiFyre rules (and the proxy logins in them) go too. The service is restarted so it forgets them as well, but only while no other
+      // proxied client is running, because a restart would cut those clients' connections; otherwise the file is cleaned now and the service catches up at its next restart.
+      if (hadProxy) res.proxyRule = await c.launcher.syncProxyRules({ restartOnRemoval: c.launcher.proxiedClientsRunning() === 0 });
+      return res;
     });
     this.route('POST', '/ui/accounts/reorder', ({ body }) => { c.accounts.reorder(ids(body)); });
     this.route('POST', '/ui/accounts/group', ({ body }) => {

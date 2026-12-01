@@ -6,7 +6,7 @@ const { validName } = require('./executor');
 
 const FILE = path.join(DATA, 'settings.json');
 // Bump when the safe defaults change. Installs saved at an older version get the safe defaults once.
-const SETTINGS_VERSION = 2;
+const SETTINGS_VERSION = 3;
 
 const DEFAULTS = {
   settingsVersion: SETTINGS_VERSION,
@@ -20,8 +20,8 @@ const DEFAULTS = {
 
   // launching
   multiInstance: true,         // on by default: several clients side by side by holding Roblox's single-instance lock (launcher.js). Turn off if clients close unexpectedly
-  launchDelaySec: 6,           // gap between consecutive launches (Roblox rate-limits rapid joins)
-  signInGapSec: 120,          // multi-instance: the next client starts signing in only when the previous one started at least this long ago (30-600)
+  launchDelaySec: 20,          // gap between consecutive launches (Roblox rate-limits rapid joins)
+  signInGapSec: 180,          // multi-instance: the next client starts signing in only when the previous one started at least this long ago (30-600)
   launchTimeoutSec: 90,        // how long to wait for the Roblox process to appear
   onAlreadyRunning: 'skip',    // 'replace' | 'skip' | 'allow'. 'replace' closes the running client (and any executor in it), so it stays opt-in
   robloxPath: '',              // blank = auto-detect (registry handler / Versions folder)
@@ -52,18 +52,18 @@ const DEFAULTS = {
     tickSec: 5,
     presenceCheck: true,
     presenceIntervalSec: 45,
-    graceSec: 150,             // don't judge presence right after launch
-    badChecksToRestart: 2,
-    disconnectGraceSec: 25,    // log says disconnected and no rejoin within this -> restart
-    relaunchDelaySec: 15,       // first rejoin; repeated rejoins back off (x2 each, max 10 min)
+    graceSec: 240,             // don't judge presence right after launch
+    badChecksToRestart: 3,
+    disconnectGraceSec: 45,    // log says disconnected and no rejoin within this -> restart
+    relaunchDelaySec: 60,       // first rejoin; repeated rejoins back off (x2 each, max 10 min)
     killHungAfterSec: 0,        // 0 = never force-kill a frozen client (a kill also closes any executor in it)
     screenCheckSec: 0,          // 0 = off; otherwise look at each keep-alive client's window this often (frozen picture, error dialogs). Reads the screen in memory, stores nothing
     frozenMin: 20,              // screen check: restart a client whose picture has not changed for this many minutes
     noJoinRestartMin: 0,        // 0 = off; otherwise restart a client that is running but has not joined any server for this many minutes (set it above your longest round)
-    maxRelaunchesPerHour: 15,
+    maxRelaunchesPerHour: 6,
     fallbackToPublic: true,    // if a specific JobId keeps failing, join any server instead
     restartEveryMin: 0,        // 0 = never; otherwise scheduled restart of keep-alive clients
-    breakerDisconnects: 4,     // this many kicks/disconnects inside breakerWindowMin turn keep-alive off for that account (0 = off)
+    breakerDisconnects: 3,     // this many kicks/disconnects inside breakerWindowMin turn keep-alive off for that account (0 = off)
     breakerWindowMin: 60,
   },
 
@@ -103,7 +103,7 @@ const DEFAULTS = {
     webhook: '',               // Discord webhook URL
     mention: '',               // e.g. <@123> - pinged on errors only
     cooldownMin: 5,            // same alert for the same account at most once per N minutes
-    events: { crash: true, disconnect: true, sameAccount: true, invalid: true, throttled: true, launchFail: false, captchaGuard: true, memory: true, executor: true },
+    events: { crash: true, disconnect: true, sameAccount: true, invalid: true, throttled: true, launchFail: true, captchaGuard: true, memory: true, executor: true },
     quiet: { enabled: false, start: '23:00', end: '07:00' }, // local time; errors are still sent
   },
 
@@ -135,14 +135,32 @@ class Settings extends EventEmitter {
     if (r.corrupt) { this.recovered = r.corrupt; logger('settings').error(`settings.json could not be read (${r.error}); it was moved to ${r.corrupt} and defaults are in use`); }
     this.data = deepMerge(DEFAULTS, saved);
     // A first run has no saved file at all and simply starts on DEFAULTS; only an older saved file is migrated.
-    if (Object.keys(saved).length && (saved.settingsVersion || 0) < SETTINGS_VERSION) {
+    const from = saved.settingsVersion || 0;
+    if (Object.keys(saved).length && from < 2) {
       // one-time: installs saved before the safe defaults move onto them. Accounts, alerts and the
       // other preferences are kept; only settings that can close clients or upset the display change.
       const d = this.data;
       Object.assign(d, { neverUpdateRoblox: false, fastProfile: 'off', fpsCap: 0, customFFlags: '', clientPriority: 'Normal', trimMemoryMin: 0, onAlreadyRunning: 'skip' });
       d.antiAfk = { ...d.antiAfk, enabled: false };
       d.watchdog = { ...d.watchdog, killHungAfterSec: 0, restartEveryMin: 0 };
-      d.settingsVersion = SETTINGS_VERSION;
+    }
+    if (Object.keys(saved).length && from < 3) {
+      // one-time: calmer pacing. Gaps and delays are raised to the new defaults but never lowered, so a longer value you chose stays;
+      // relaunch limits are tightened the same way (a lower cap you chose stays).
+      const d = this.data;
+      const up = (v, min) => Math.max(Number(v) || 0, min);
+      d.launchDelaySec = up(d.launchDelaySec, 20);
+      d.signInGapSec = up(d.signInGapSec, 180);
+      const w = d.watchdog;
+      w.graceSec = up(w.graceSec, 240);
+      w.badChecksToRestart = up(w.badChecksToRestart, 3);
+      w.disconnectGraceSec = up(w.disconnectGraceSec, 45);
+      w.relaunchDelaySec = up(w.relaunchDelaySec, 60);
+      w.maxRelaunchesPerHour = Math.min(Number(w.maxRelaunchesPerHour) || 6, 6);
+      w.breakerDisconnects = Math.min(Number(w.breakerDisconnects) || 3, 3);
+    }
+    if (Object.keys(saved).length && from < SETTINGS_VERSION) {
+      this.data.settingsVersion = SETTINGS_VERSION;
       try { this.save(); } catch { /* read-only data dir: the safe values still apply for this run */ }
     }
   }
@@ -152,8 +170,8 @@ class Settings extends EventEmitter {
     // sanitize numeric fields
     const num = (v, d, min, max) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
     next.port = num(next.port, 7963, 1024, 65535);
-    next.launchDelaySec = num(next.launchDelaySec, 6, 0, 120);
-    next.signInGapSec = num(next.signInGapSec, 120, 30, 600);
+    next.launchDelaySec = num(next.launchDelaySec, 20, 0, 120);
+    next.signInGapSec = num(next.signInGapSec, 180, 30, 600);
     next.launchTimeoutSec = num(next.launchTimeoutSec, 90, 15, 600);
     next.presencePollSec = next.presencePollSec ? num(next.presencePollSec, 30, 15, 600) : 0;
     if (typeof next.testClientPath !== 'string') throw new Error('Test Roblox executable must be a path');
@@ -170,16 +188,16 @@ class Settings extends EventEmitter {
     w.resumeAfterRestart = w.resumeAfterRestart !== false;
     w.tickSec = num(w.tickSec, 5, 2, 60);
     w.presenceIntervalSec = num(w.presenceIntervalSec, 45, 20, 600);
-    w.graceSec = num(w.graceSec, 150, 30, 1200);
-    w.badChecksToRestart = num(w.badChecksToRestart, 2, 1, 10);
-    w.relaunchDelaySec = num(w.relaunchDelaySec, 15, 0, 600);
+    w.graceSec = num(w.graceSec, 240, 30, 1200);
+    w.badChecksToRestart = num(w.badChecksToRestart, 3, 1, 10);
+    w.relaunchDelaySec = num(w.relaunchDelaySec, 60, 0, 600);
     w.killHungAfterSec = num(w.killHungAfterSec, 0, 0, 3600);
     w.noJoinRestartMin = num(w.noJoinRestartMin, 0, 0, 240);
     w.screenCheckSec = w.screenCheckSec ? num(w.screenCheckSec, 60, 30, 3600) : 0;
     w.frozenMin = num(w.frozenMin, 20, 5, 240);
-    w.maxRelaunchesPerHour = num(w.maxRelaunchesPerHour, 15, 1, 120);
+    w.maxRelaunchesPerHour = num(w.maxRelaunchesPerHour, 6, 1, 120);
     w.restartEveryMin = num(w.restartEveryMin, 0, 0, 1440);
-    w.breakerDisconnects = num(w.breakerDisconnects, 4, 0, 50);
+    w.breakerDisconnects = num(w.breakerDisconnects, 3, 0, 50);
     w.breakerWindowMin = num(w.breakerWindowMin, 60, 5, 1440);
     {
       const x = next.executor || {};

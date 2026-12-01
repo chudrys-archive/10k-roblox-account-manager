@@ -875,9 +875,9 @@ class Launcher extends EventEmitter {
   }
 
   /** Applies every account's saved proxy to ProxiFyre. Never throws: the answer says whether ProxiFyre is ready. */
-  async syncProxyRules() {
+  async syncProxyRules(opts = {}) {
     try {
-      const r = await this.proxifyre().sync(this.accounts.list);
+      const r = await this.proxifyre().sync(this.accounts.list, opts);
       if (r.restarted) log.info(`ProxiFyre rules updated (${r.rules}) and its service restarted`);
       const note = r.skipped.length ? ` Skipped: ${r.skipped.map((x) => `${x.name} (${x.reason})`).join('; ')}.` : '';
       return { ok: true, message: `${r.rules} ProxiFyre rule(s) active.${note}`, restarted: r.restarted };
@@ -885,6 +885,13 @@ class Launcher extends EventEmitter {
       log.warn(`ProxiFyre sync failed: ${e.message}`);
       return { ok: false, message: e.message, needsSetup: !!e.needsSetup };
     }
+  }
+
+  /** How many running clients belong to an account with a proxy. A ProxiFyre service restart cuts their connections. */
+  proxiedClientsRunning() {
+    let n = 0;
+    for (const i of this.instances.values()) { const a = this.accounts.get(i.accountId); if (a && a.proxy) n++; }
+    return n;
   }
 
   /** Ids of Main accounts that bulk close actions must leave alone (empty when the setting is off). */

@@ -34,14 +34,14 @@ test('an install saved before the safe defaults gets them once, and keeps everyt
   assert.equal(d.onAlreadyRunning, 'skip');
   assert.equal(d.alerts.webhook, 'https://discord.com/api/webhooks/1/abc', 'alerts are kept');
   assert.equal(d.favorites[0].name, 'keep me', 'favorites are kept');
-  assert.equal(d.settingsVersion, 2);
+  assert.equal(d.settingsVersion, 3);
   const onDisk = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  assert.equal(onDisk.settingsVersion, 2, 'migration is written to disk');
+  assert.equal(onDisk.settingsVersion, 3, 'migration is written to disk');
   assert.equal(DEFAULTS.antiAfk.enabled, false, 'DEFAULTS is not mutated by the migration');
 });
 
 test('an install already on the current version keeps the choices the user made', () => {
-  fs.writeFileSync(FILE, JSON.stringify({ settingsVersion: 2, antiAfk: { enabled: true }, fastProfile: 'low' }));
+  fs.writeFileSync(FILE, JSON.stringify({ settingsVersion: 3, antiAfk: { enabled: true }, fastProfile: 'low' }));
   const d = new Settings().get();
   assert.equal(d.antiAfk.enabled, true);
   assert.equal(d.fastProfile, 'low');
@@ -53,7 +53,7 @@ test('a fresh install starts on the safe defaults', () => {
   assert.equal(d.antiAfk.enabled, false);
   assert.equal(d.watchdog.killHungAfterSec, 0);
   assert.equal(d.onAlreadyRunning, 'skip');
-  assert.equal(d.settingsVersion, 2);
+  assert.equal(d.settingsVersion, 3);
 });
 
 test('a fresh install is set up for several clients plus an executor', () => {
@@ -84,4 +84,49 @@ test('a window size below Roblox\'s own minimum is kept, but only down to the ma
   assert.deepEqual([s.get('windowWidth'), s.get('windowHeight')], [0, 0]);
   s.update({ windowWidth: 320, windowHeight: 0 });
   assert.deepEqual([s.get('windowWidth'), s.get('windowHeight')], [0, 0]);
+});
+
+test('a fresh install paces launches, sign-ins and relaunches calmly', () => {
+  fs.rmSync(FILE, { force: true });
+  const d = new Settings().get();
+  assert.equal(d.launchDelaySec, 20);
+  assert.equal(d.signInGapSec, 180);
+  assert.equal(d.watchdog.relaunchDelaySec, 60);
+  assert.equal(d.watchdog.maxRelaunchesPerHour, 6);
+  assert.equal(d.watchdog.breakerDisconnects, 3);
+  assert.equal(d.watchdog.badChecksToRestart, 3);
+  assert.equal(d.watchdog.graceSec, 240);
+  assert.equal(d.watchdog.disconnectGraceSec, 45);
+  assert.equal(d.captchaGuard.enabled, true);
+  assert.equal(d.captchaGuard.pauseAll, true);
+  assert.equal(d.captchaGuard.autoResumeMin, 0);
+  assert.equal(d.watchdog.startOnEnable, false);
+  assert.equal(d.antiAfk.enabled, false);
+});
+
+test('an install saved on version 2 gets calmer pacing once, and never loses a calmer value of its own', () => {
+  fs.writeFileSync(FILE, JSON.stringify({
+    settingsVersion: 2, launchDelaySec: 6, signInGapSec: 40,
+    watchdog: { relaunchDelaySec: 15, maxRelaunchesPerHour: 15, breakerDisconnects: 4, badChecksToRestart: 2, graceSec: 150, disconnectGraceSec: 25 },
+  }));
+  let d = new Settings().get();
+  assert.equal(d.launchDelaySec, 20);
+  assert.equal(d.signInGapSec, 180);
+  assert.equal(d.watchdog.relaunchDelaySec, 60);
+  assert.equal(d.watchdog.maxRelaunchesPerHour, 6);
+  assert.equal(d.watchdog.breakerDisconnects, 3);
+  assert.equal(d.watchdog.badChecksToRestart, 3);
+  assert.equal(d.watchdog.graceSec, 240);
+  assert.equal(d.watchdog.disconnectGraceSec, 45);
+  assert.equal(d.settingsVersion, 3);
+  fs.writeFileSync(FILE, JSON.stringify({
+    settingsVersion: 2, launchDelaySec: 45, signInGapSec: 300,
+    watchdog: { relaunchDelaySec: 120, maxRelaunchesPerHour: 3, breakerDisconnects: 2 },
+  }));
+  d = new Settings().get();
+  assert.equal(d.launchDelaySec, 45);
+  assert.equal(d.signInGapSec, 300);
+  assert.equal(d.watchdog.relaunchDelaySec, 120);
+  assert.equal(d.watchdog.maxRelaunchesPerHour, 3);
+  assert.equal(d.watchdog.breakerDisconnects, 2);
 });

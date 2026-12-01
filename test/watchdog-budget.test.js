@@ -32,14 +32,14 @@ function setup(overWatchdog = {}) {
 const T0 = 1e12;
 const MIN = 60e3;
 
-test('the 4th disconnect inside the window turns keep-alive off for that account only', () => {
+test('the 3rd disconnect inside the window turns keep-alive off for that account only', () => {
   const { wd, acc, notes } = setup();
   const s = wd.st('a1');
-  for (let i = 0; i < 3; i++) assert.equal(wd.recordDrop(acc, s, T0 + i * MIN), false);
+  for (let i = 0; i < 2; i++) assert.equal(wd.recordDrop(acc, s, T0 + i * MIN), false);
   assert.equal(acc.keepAlive.enabled, true);
-  assert.equal(wd.recordDrop(acc, s, T0 + 3 * MIN), true);
+  assert.equal(wd.recordDrop(acc, s, T0 + 2 * MIN), true);
   assert.equal(acc.keepAlive.enabled, false);
-  assert.match(s.issue, /4 disconnects in 60 min/);
+  assert.match(s.issue, /3 disconnects in 60 min/);
   assert.equal(s.status, 'off');
   assert.equal(notes[0][0], 'breaker');
 });
@@ -47,8 +47,8 @@ test('the 4th disconnect inside the window turns keep-alive off for that account
 test('drops older than the window do not count', () => {
   const { wd, acc } = setup({ breakerWindowMin: 10 });
   const s = wd.st('a1');
-  for (let i = 0; i < 3; i++) wd.recordDrop(acc, s, T0 + i * MIN);
-  assert.equal(wd.recordDrop(acc, s, T0 + 3 * 60 * MIN), false, 'the earlier three have expired');
+  for (let i = 0; i < 2; i++) wd.recordDrop(acc, s, T0 + i * MIN);
+  assert.equal(wd.recordDrop(acc, s, T0 + 3 * 60 * MIN), false, 'the earlier two have expired');
   assert.equal(acc.keepAlive.enabled, true);
 });
 

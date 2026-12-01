@@ -46,6 +46,8 @@ test('launches when not running, then restarts after repeated not-in-game presen
   await wd.checkPresence(wd.accounts.get('a1'), inst, s);
   assert.equal(launcher.kills.length, 0, 'one bad check is not enough');
   await wd.checkPresence(wd.accounts.get('a1'), inst, s);
+  assert.equal(launcher.kills.length, 0, 'two bad checks are not enough either');
+  await wd.checkPresence(wd.accounts.get('a1'), inst, s);
   assert.deepEqual(launcher.kills, ['disconnected/kicked']);
   assert.ok(s.nextAttemptAt > Date.now(), 'relaunch is delayed');
 

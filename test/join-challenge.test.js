@@ -23,14 +23,14 @@ test('other join-game or http lines are not', () => {
   assert.strictEqual(isJoinChallenge(undefined), false);
 });
 
-test('sign-in gap defaults to 2 minutes and is kept in range', () => {
-  assert.strictEqual(DEFAULTS.signInGapSec, 120);
+test('sign-in gap defaults to 3 minutes and is kept in range', () => {
+  assert.strictEqual(DEFAULTS.signInGapSec, 180);
   const st = new Settings();
   const n = (v) => { st.update({ signInGapSec: v }); return st.get('signInGapSec'); };
   assert.strictEqual(n(10), 30);
   assert.strictEqual(n(5000), 600);
-  assert.strictEqual(n(180), 180);
-  assert.strictEqual(n('abc'), 120);
+  assert.strictEqual(n(240), 240);
+  assert.strictEqual(n('abc'), 180);
 });
 test('a join challenge is only reported: no verification event, so the client and the account are left alone', () => {
   const lw = new LogWatcher({ launcher: new EventEmitter(), dir: os.tmpdir() });

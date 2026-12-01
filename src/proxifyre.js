@@ -192,13 +192,14 @@ class ProxiFyreSync {
   }
 
   /** Brings the config and the service in line with the accounts. Calls run one after another. */
-  sync(accounts) {
-    const run = this.chain.then(() => this.syncNow(accounts));
+  sync(accounts, opts = {}) {
+    const run = this.chain.then(() => this.syncNow(accounts, opts));
     this.chain = run.catch(() => {});
     return run;
   }
 
-  async syncNow(accounts) {
+  /** opts.restartOnRemoval: also restart the service when a managed rule was removed, so the running service forgets it too (it only reads its config at start). */
+  async syncNow(accounts, opts = {}) {
     const { rules, skipped } = managedRules(accounts, this.clientsDir);
     let read;
     try { read = this.readConfig(); } catch (e) {
@@ -209,7 +210,9 @@ class ProxiFyreSync {
     const { text: before, cfg } = read;
     const merged = mergeConfig(cfg, rules);
     const fileChanged = canon(merged) !== canon(cfg);
-    const needRestart = restartNeeded(cfg, rules);
+    const keep = new Set(rules.map((r) => r.id));
+    const removed = (cfg.proxies || []).filter((p) => p && typeof p.id === 'string' && p.id.startsWith(ID_PREFIX) && p.id !== PLACEHOLDER.id && !keep.has(p.id));
+    const needRestart = restartNeeded(cfg, rules) || (!!opts.restartOnRemoval && removed.length > 0);
     const state = await this.state();
     if (rules.length === 0 && !fileChanged) return { rules: 0, skipped, fileChanged, restarted: false, running: state === 'running' };
     if (!fileChanged && state === 'running') return { rules: rules.length, skipped, fileChanged, restarted: false, running: true };
