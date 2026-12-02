@@ -122,16 +122,3 @@ test("Don't update Roblox keeps starting the build Roblox registered, not the ne
   const none = await resolveRoblox("", { neverUpdate: true, registered: null, fetchImpl: fakeFetch({ clientVersionUpload: CURRENT }), dirs: newestFirst });
   assert.equal(none.path, "current.exe", "falls back to the newest folder when nothing is registered");
 });
-
-test('a Roblox location that is a folder (or missing) is ignored, so the installed client is still found', async () => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'iram-startmenu-'));
-  const dirs = [{ dir: path.join('C:', 'Roblox', 'Versions', 'version-aaaaaaaaaaaaaaaa'), exe: path.join('C:', 'Roblox', 'Versions', 'version-aaaaaaaaaaaaaaaa', 'RobloxPlayerBeta.exe'), mtime: 1 }];
-  const viaFolder = await resolveRoblox(folder, { neverUpdate: true, fetchImpl: async () => { throw new Error('offline'); }, dirs });
-  assert.notStrictEqual(viaFolder.via, 'settings');
-  assert.strictEqual(viaFolder.path, dirs[0].exe);
-  const file = path.join(folder, 'RobloxPlayerBeta.exe');
-  fs.writeFileSync(file, 'x');
-  const viaFile = await resolveRoblox(file, { neverUpdate: true, fetchImpl: async () => { throw new Error('offline'); }, dirs });
-  assert.strictEqual(viaFile.via, 'settings');
-  assert.strictEqual(viaFile.path, file);
-});

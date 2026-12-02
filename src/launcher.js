@@ -182,7 +182,6 @@ function versionDirs() {
   const roots = [
     path.join(process.env.LOCALAPPDATA || '', 'Roblox', 'Versions'),
     path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Roblox', 'Versions'),
-    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Roblox', 'Versions'),
   ];
   const out = [];
   for (const r of roots) {
@@ -196,12 +195,6 @@ function versionDirs() {
   return out.sort((a, b) => b.mtime - a.mtime);
 }
 
-/** The Roblox location typed into Settings, if it is an existing file. A folder (or anything else) is ignored so detection carries on. */
-function usableOverride(override) {
-  if (!override || typeof override !== 'string') return false;
-  try { return fs.statSync(override).isFile(); } catch { return false; }
-}
-
 function detectRoblox(override, testClientPath) {
   if (testClientPath) {
     if (typeof testClientPath !== 'string' || !path.isAbsolute(testClientPath) ||
@@ -213,7 +206,7 @@ function detectRoblox(override, testClientPath) {
     } catch { /* missing or unreadable */ }
     return null;
   }
-  if (usableOverride(override)) return { path: override, via: 'settings' };
+  if (override && fs.existsSync(override)) return { path: override, via: 'settings' };
   for (const key of ['HKCU\\Software\\Classes\\roblox-player\\shell\\open\\command', 'HKCR\\roblox-player\\shell\\open\\command']) {
     const p = regDefault(key);
     if (p && fs.existsSync(p)) return { path: p, via: 'protocol handler' };
@@ -265,7 +258,7 @@ async function resolveRoblox(override, { testClientPath = '', skipUpdateCheck = 
     if (pinned) return pinned;
     throw new Error('Test Roblox executable must point to an existing RobloxPlayerBeta.exe. Update or clear the path in Settings.');
   }
-  if (usableOverride(override)) return { path: override, via: 'settings' };
+  if (override && fs.existsSync(override)) return { path: override, via: 'settings' };
   const installed = dirs || versionDirs();
   if (neverUpdate && installed.length) {
     // Keep starting the build Roblox registered as installed. With the updater blocked this never
