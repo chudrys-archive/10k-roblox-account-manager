@@ -6,6 +6,7 @@ const { DATA, logger, uuid, pool, extractCookie } = require('./util');
 const { parseProxy, formatProxy, maskProxy } = require('./proxy');
 const { proxyClientTag, proxyClientPath } = require('./proxyexe');
 const { sanitizePerf } = require('./perf');
+const { lockKeepAlive } = require('./lock');
 
 const log = logger('accounts');
 
@@ -30,7 +31,7 @@ function normalize(a) {
     lastValidatedAt: a.lastValidatedAt || 0,
     cookieUpdatedAt: a.cookieUpdatedAt || Date.now(),
     order: a.order ?? 0,
-    keepAlive: { enabled: false, input: '', jobId: '', target: null, ...(a.keepAlive || {}) },
+    keepAlive: lockKeepAlive({ enabled: false, input: '', jobId: '', target: null, ...(a.keepAlive || {}) }),
     main: !!a.main,                    // the account you play yourself: left out of select-all and batch launches
     perf: sanitizePerf(a.perf),        // per-account FPS / graphics / window size, overriding the global settings
     lastTarget: a.lastTarget || null,
@@ -175,7 +176,7 @@ class AccountStore extends EventEmitter {
     }
     if (patch.perf !== undefined) acc.perf = sanitizePerf(patch.perf);
     if (patch.fields && typeof patch.fields === 'object') acc.fields = { ...acc.fields, ...patch.fields };
-    if (patch.keepAlive) acc.keepAlive = { ...acc.keepAlive, ...patch.keepAlive };
+    if (patch.keepAlive) acc.keepAlive = lockKeepAlive({ ...acc.keepAlive, ...patch.keepAlive });
     if (patch.cookie) {
       const c = extractCookie(patch.cookie);
       if (!c) throw new Error('invalid cookie');
@@ -229,6 +230,7 @@ class AccountStore extends EventEmitter {
   clearVerification(acc) {
     if (acc.keepAlive.pausedForVerify) acc.keepAlive.enabled = true;
     delete acc.keepAlive.pausedForVerify;
+    lockKeepAlive(acc.keepAlive);
     this.setStatus(acc, 'valid');
     log.info(`${acc.username}: verification cleared`);
   }

@@ -4,6 +4,7 @@ const { api } = require('./roblox');
 const path = require('path');
 const { DATA, logger, atomicWrite, readJson } = require('./util');
 const { SAME_ACCOUNT } = require('./logwatch');
+const { isLocked } = require('./lock');
 
 const log = logger('watchdog');
 const VERIFY_PAUSE_MS = 30 * 60e3;   // after Roblox asks for verification, wait this long before trying again
@@ -132,6 +133,7 @@ class Watchdog extends EventEmitter {
   }
 
   start() {
+    if (isLocked()) { log.info('watchdog and keep-alive are locked off in this build; nothing will be started'); return; }
     this.resumeOn = true;
     const loop = async () => {
       try { await this.tick(); } catch (e) { log.error('tick: ' + e.message); }
@@ -197,7 +199,7 @@ class Watchdog extends EventEmitter {
   }
 
   async tick() {
-    if (!this.accounts.loaded || this.stopped) return;
+    if (isLocked() || !this.accounts.loaded || this.stopped) return;
     if (this.resumeOn && !this.resumePlanned) this.applyResume();
     const w = this.settings.get('watchdog');
     const now = Date.now();

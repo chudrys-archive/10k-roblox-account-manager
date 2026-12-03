@@ -1,4 +1,5 @@
 'use strict';
+require('../src/lock')._setLockedForTests(false); // these tests exercise keep-alive itself, so the build lock is lifted for this process only
 const os = require('os');
 const path = require('path');
 const fs = require('fs');

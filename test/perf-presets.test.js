@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const { cpuShare } = require('../src/cpu');
@@ -40,13 +40,13 @@ test('presets: every preset is a complete, valid settings patch and is recognise
   }
 });
 
-test('presets: diff lists only what changes; unknown id and custom values are handled', () => {
-  const cur = { ...byId('max').settings };
-  const d = diffPreset(cur, 'default');
+test('presets: only the barely-run preset exists; diff lists only what changes; unknown id and custom values are handled', () => {
+  assert.deepStrictEqual(PRESETS.map((p) => p.id), ['barely']);
+  const cur = JSON.parse(JSON.stringify(DEFAULTS));
+  const d = diffPreset(cur, 'barely');
   assert.ok(d.length > 0 && d.every((x) => x.from !== x.to));
-  assert.ok(d.find((x) => x.key === 'fpsCap' && x.from === 15 && x.to === 0));
+  assert.ok(d.find((x) => x.key === 'fpsCap' && x.to === 10));
   assert.deepStrictEqual(diffPreset(cur, 'nope'), []);
-  assert.strictEqual(matchPreset({ ...cur, fpsCap: 17 }), 'custom');
   assert.strictEqual(matchPreset({}), 'custom');
 });
 
@@ -70,23 +70,25 @@ test('gateRoom: the launch gate plan, minus the clients already running', () => 
   assert.strictEqual(gateRoom({ limitGB: 100, keepGB: 6, running: 0, peakGB: null, floorGB: 8 }), Math.floor(94 / 9.2));
 });
 
-test('presets: the main-PC preset sets nested watchdog values, leaves personal settings alone, and is recognised', () => {
+test('presets: the barely-run preset pins every toggle, leaves personal settings alone, and is recognised', () => {
   const s = Object.create(Settings.prototype);
   s.data = JSON.parse(JSON.stringify(DEFAULTS));
   s.data.alerts.webhook = 'https://discord.com/api/webhooks/1/abc';
   s.data.favorites = [{ name: 'g', input: '1' }];
   s.data.executor.path = 'C:\\x\\exec.exe';
   s.save = () => {}; s.emit = () => {};
-  assert.ok(diffPreset(s.data, 'main').length > 0);
-  s.update(expandPreset(byId('main').settings));
-  assert.strictEqual(s.data.signInGapSec, 40);
-  assert.strictEqual(s.data.watchdog.noJoinRestartMin, 35);
-  assert.strictEqual(s.data.watchdog.screenCheckSec, 60);
-  assert.strictEqual(s.data.watchdog.enabled, true);
+  s.update(expandPreset(byId('barely').settings));
+  assert.strictEqual(s.data.fpsCap, 10);
+  assert.strictEqual(s.data.watchdog.enabled, false);
   assert.strictEqual(s.data.watchdog.startOnEnable, false);
-  assert.strictEqual(JSON.parse(s.data.customFFlags).FIntDebugForceMSAASamples, 1);
+  assert.strictEqual(s.data.watchdog.resumeAfterRestart, false);
+  assert.strictEqual(s.data.executor.relaunch, false);
+  assert.strictEqual(s.data.onAlreadyRunning, 'skip');
+  assert.strictEqual(s.data.antiAfk.enabled, false);
+  assert.strictEqual(s.data.schedule.enabled, false);
+  assert.strictEqual(s.data.captchaGuard.enabled, true);
   assert.strictEqual(s.data.alerts.webhook, 'https://discord.com/api/webhooks/1/abc');
   assert.strictEqual(s.data.favorites.length, 1);
   assert.strictEqual(s.data.executor.path, 'C:\\x\\exec.exe');
-  assert.strictEqual(matchPreset(s.data), 'main');
+  assert.strictEqual(matchPreset(s.data), 'barely');
 });

@@ -1195,7 +1195,7 @@ function openDetails(id) {
     <div class="toggle-row"><label class="switch"><input type="checkbox" id="d-main" ${a.main ? 'checked' : ''}><span></span></label><div class="txt">Main account<small>The one you play yourself. Left out of select-all, Close all and scheduled restarts.</small></div></div>
     <label class="f">Performance for this account<span class="muted"> (overrides the global settings; applies on its next launch)</span></label>
     <div class="grid3">
-      <div><div class="sub-f">FPS cap</div><select id="d-fps">${perfOpts([[0, 'Global'], [15, '15'], [20, '20'], [30, '30'], [45, '45'], [60, '60'], [120, '120'], [240, '240']], (a.perf && a.perf.fpsCap) || 0)}</select></div>
+      <div><div class="sub-f">FPS cap</div><select id="d-fps">${perfOpts([[0, 'Global'], [10, '10'], [15, '15'], [20, '20'], [30, '30'], [45, '45'], [60, '60'], [120, '120'], [240, '240']], (a.perf && a.perf.fpsCap) || 0)}</select></div>
       <div><div class="sub-f">Graphics quality</div><select id="d-gfx">${perfOpts([[0, 'Global'], [1, '1 (lowest)'], [2, '2'], [3, '3'], [5, '5'], [8, '8'], [10, '10']], (a.perf && a.perf.graphicsLevel) || 0)}</select></div>
       <div><div class="sub-f">Window size</div><select id="d-win">${perfOpts([['0x0', 'Global'], ['160x120', '160 x 120'], ['240x180', '240 x 180'], ['320x240', '320 x 240'], ['480x270', '480 x 270'], ['640x360', '640 x 360'], ['800x600', '800 x 600']], a.perf && a.perf.windowWidth ? a.perf.windowWidth + 'x' + a.perf.windowHeight : '0x0')}</select></div>
     </div>
@@ -1531,7 +1531,7 @@ const PICKERS = {
   tileColumns: [pk([0, 1, 2, 3, 4, 5, 6], fmtPlain, 'Auto'), 'Tile columns'],
   trimMemoryMin: [pk([0, 0.5, 1, 2, 5, 15, 30, 60], fmtMin, 'Off'), 'Trim client memory every'],
   trimWhenFreeBelowPct: [pk([25, 35, 50, 70, 100], (v) => (v >= 100 ? 'always' : v + '%')), 'Only trim while free RAM is below'],
-  fpsCap: [pk([0, 15, 20, 30, 45, 60, 120], fmtPlain, 'Roblox default'), 'FPS cap'],
+  fpsCap: [pk([0, 10, 15, 20, 30, 45, 60, 120], fmtPlain, 'Roblox default'), 'FPS cap'],
   validateEveryHours: [pk([0, 6, 12, 24], (v) => v + ' h', 'Off'), 'Re-check logins every'],
   cpuCapPct: [pk([0, 3, 5, 8, 12, 20], (v) => v + '%', 'Off'), 'CPU cap per background client', 'Share of the whole PC. 5% is a good start for AFK alts; the cap is lifted while a client loads'],
   graphicsLevel: [pk([0, 1, 2, 3, 5, 8, 10], fmtPlain, 'Automatic'), 'Graphics quality'],
@@ -1985,7 +1985,7 @@ let expTimer = null;
 const EXP_VARS = {
   graphicsApi: { label: 'Graphics API', desc: 'Which renderer Roblox draws with.', options: [['auto', 'Automatic'], ['d3d11', 'Direct3D 11'], ['vulkan', 'Vulkan'], ['opengl', 'OpenGL']], pick: ['d3d11', 'vulkan'] },
   fastProfile: { label: 'Texture preset', desc: 'Lower textures and effects to save memory.', options: [['off', 'Off'], ['low', 'Low'], ['lowest', 'Lowest']], pick: ['off', 'low'] },
-  fpsCap: { label: 'FPS cap', desc: 'How fast idle clients may draw.', options: [[0, 'Roblox default'], [15, '15'], [30, '30'], [60, '60'], [120, '120']], pick: [30, 60] },
+  fpsCap: { label: 'FPS cap', desc: 'How fast idle clients may draw.', options: [[0, 'Roblox default'], [10, '10'], [15, '15'], [30, '30'], [60, '60'], [120, '120']], pick: [30, 60] },
   graphicsLevel: { label: 'Quality level', desc: "Roblox's in-game graphics quality.", options: [[1, '1 (lowest)'], [3, '3'], [5, '5'], [7, '7'], [10, '10 (highest)']], pick: [1, 5] },
   executorRun: { label: 'Executor', desc: 'Whether your executor program is open while clients run. It is closed for the Closed round and opened again afterwards.', options: [['off', 'Closed'], ['on', 'Open']], pick: ['off', 'on'] },
   clientPriority: { label: 'CPU priority', desc: 'How much CPU time clients get compared with your PC.', options: [['Normal', 'Normal'], ['BelowNormal', 'Below normal'], ['Idle', 'Low (idle)']], pick: ['Normal', 'Idle'] },

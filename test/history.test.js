@@ -1,4 +1,5 @@
 'use strict';
+require('../src/lock')._setLockedForTests(false); // these tests exercise keep-alive itself, so the build lock is lifted for this process only
 const test = require('node:test');
 const assert = require('node:assert');
 const { History, MAX_PER_ACCOUNT } = require('../src/history');

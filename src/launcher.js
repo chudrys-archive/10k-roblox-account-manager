@@ -9,6 +9,7 @@ const { ProxiFyreSync } = require('./proxifyre');
 const EventEmitter = require('events');
 const { api, RobloxError } = require('./roblox');
 const { DATA, logger, sleep, atomicWrite, readJson } = require('./util');
+const { isLocked } = require('./lock');
 const { buildFlags, setFramerateCap, applyClientSettings } = require('./fflags');
 const { MetricsStore, classifyClient, fleetSummary, trendOf, gateRoom } = require('./metrics');
 const { isActive: scheduleActive } = require('./schedule');
@@ -17,7 +18,7 @@ const { effectivePerf } = require('./perf');
 const { pickTrim, ramIsTight } = require('./trimplan');
 const CORES = Math.max(1, (os.cpus() || []).length);
 const TRIM_NOW_GAP_MS = 3000; // the Free RAM button trims one client at a time, this far apart
-const CPU_CAP_SPARE_LOADING_MS = 90 * 1000; // a client that is still loading needs the CPU to join
+const CPU_CAP_SPARE_LOADING_MS = 240 * 1000; // a client that is still loading needs the CPU to join
 /** Stable for the life of one client (it survives a pid hand-off) and new for every relaunch. */
 const metricsKey = (inst) => `${inst.accountId}:${inst.startedAt}`;
 
@@ -1144,11 +1145,17 @@ class Launcher extends EventEmitter {
   tuneInstance(inst) {
     const pr = this.settings.get('clientPriority');
     const nt = !!this.settings.get('noPowerThrottle');
-    if (!pr && !nt) return;
-    const key = pr + ':' + nt;
-    if (inst.tunedPriority === key) return;
+    const ws = Number(this.settings.get('workingSetCapMB')) || 0;
+    if (!pr && !nt && !ws && !inst.wsCapped) return;
+    const key = pr + ':' + nt + ':' + ws;
+    // the client resets its own working-set limit while it loads (measured: a cap set at launch was gone minutes later), so a ceiling is set again every 20 seconds
+    const now = Date.now();
+    if (inst.tunedPriority === key && !(ws > 0 && now - (inst.wsAt || 0) > 20000)) return;
     inst.tunedPriority = key;
-    this.helper.call('tune', { pids: [inst.pid], priority: pr, noThrottle: nt }).catch(() => {});
+    if (ws > 0) inst.wsAt = now;
+    const call = { pids: [inst.pid], priority: pr, noThrottle: nt };
+    if (ws || inst.wsCapped) { call.wsMaxMB = ws; inst.wsCapped = ws > 0; }
+    this.helper.call('tune', call).catch(() => {});
   }
 
   /**
@@ -1189,6 +1196,8 @@ class Launcher extends EventEmitter {
   async retryAuth(inst) {
     if (inst.authHandled) return;
     inst.authHandled = true;
+    // automatic relaunches are locked off in this build: a refused sign-in leaves the client closed
+    if (isLocked()) { log.warn((this.accounts.get(inst.accountId)?.username || inst.accountId) + ': Roblox refused the sign-in ticket (403). Not relaunching: automatic relaunch is locked off. Launch it again by hand.'); this.emit('change'); return; }
     // the person stopped this client (or stopped the account): a late 403 from it must not relaunch it
     if (inst.killReason || this.isHeld(inst.accountId)) return;
     const acc = this.accounts.get(inst.accountId);

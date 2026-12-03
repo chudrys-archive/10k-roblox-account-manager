@@ -1,4 +1,5 @@
 'use strict';
+require('../src/lock')._setLockedForTests(false); // these tests exercise keep-alive itself, so the build lock is lifted for this process only
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
@@ -69,7 +70,7 @@ test('stopAccounts with explicit ids still stops a Main account you picked', () 
 
 test('Main account survives settings and accounts sanitizers', () => {
   const { sanitizePerf } = require('../src/perf');
-  assert.equal(sanitizePerf({ fpsCap: 10 }), null);
+  assert.equal(sanitizePerf({ fpsCap: 9 }), null);
   assert.deepEqual(sanitizePerf({ fpsCap: 30 }), { fpsCap: 30, graphicsLevel: 0, windowWidth: 0, windowHeight: 0 });
   assert.equal(DEFAULTS.closeAllKeepsMain, true);
 });

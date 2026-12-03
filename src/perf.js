@@ -1,6 +1,6 @@
-﻿'use strict';
+'use strict';
 
-const FPS_MIN = 15; const FPS_MAX = 360;
+const FPS_MIN = 10; const FPS_MAX = 360;
 
 /**
  * Per-account performance override. Every field is optional; 0 / missing means "use the global setting".

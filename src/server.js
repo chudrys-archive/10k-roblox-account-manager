@@ -17,6 +17,7 @@ const { metricsKey } = require('./launcher');
 const { api } = require('./roblox');
 const { parseProxy, testProxy } = require('./proxy');
 const { PRESETS, byId: byPresetId, diffPreset, matchPreset, expandPreset } = require('./presets');
+const { isLocked, KEEPALIVE_LOCK_MESSAGE } = require('./lock');
 const { resolveTarget, detectRoblox } = require('./launcher');
 const { findBrowser } = require('./browser');
 
@@ -701,6 +702,7 @@ class Server {
     });
     this.route('POST', '/ui/keepalive', async ({ body }) => {
       const list = ids(body);
+      if (body.enabled && isLocked()) throw new HttpError(403, KEEPALIVE_LOCK_MESSAGE);
       if (body.enabled) {
         if (!body.target && !String(body.input || '').trim()) {
           // no target typed: keep each account alive where it currently is / last was
@@ -805,6 +807,7 @@ class Server {
         case '/api/keepalive': {
           const a = need();
           const on = q.get('enabled') !== 'false';
+          if (on && isLocked()) return this.send(res, 403, { error: KEEPALIVE_LOCK_MESSAGE });
           if (on) {
             const target = await resolveTarget(q.get('placeId') || q.get('link'), { jobId: q.get('jobId'), session: c.accounts.session(a) });
             c.accounts.update(a.id, { keepAlive: { enabled: true, target, input: q.get('placeId') || q.get('link') } });
