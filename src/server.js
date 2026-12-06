@@ -213,7 +213,8 @@ class Server {
     let roblox = null;
     try { roblox = c.launcher.roblox(); } catch { roblox = null; }
     const build = c.runlog ? c.runlog.buildInfo([...c.launcher.instances.values()].map((i) => i.logState && i.logState.robloxVersion)) : null;
-    const list = preflight({ settings: c.settings.get(), facts: { roblox, build, multiInstance: !!c.settings.get('multiInstance'), accounts: c.accounts.list.map((a) => ({ username: a.username, status: a.status, keepAlive: a.keepAlive })) } });
+    const modified = require('./rbxintegrity').checkClient(roblox);
+    const list = preflight({ settings: c.settings.get(), facts: { roblox, modified, build, multiInstance: !!c.settings.get('multiInstance'), accounts: c.accounts.list.map((a) => ({ username: a.username, status: a.status, keepAlive: a.keepAlive })) } });
     this._pf = { at: now, list };
     return list;
   }

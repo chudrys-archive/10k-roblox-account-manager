@@ -12,6 +12,11 @@ function preflight({ settings = {}, facts = {} } = {}) {
 
   if (!facts.roblox) add('error', 'roblox-missing', 'Roblox was not found. Install it or set its path in Settings.');
 
+  if (facts.modified && facts.modified.length) {
+    add('error', 'roblox-modified', 'Your Roblox folder has files Roblox does not ship (' + facts.modified.slice(0, 3).join(', ') + (facts.modified.length > 3 ? ', ...' : '') +
+      '). A tool has swapped in its own DLL, and Roblox closes or crashes about a minute after each client starts. To fix it, remove that tool and reinstall Roblox from roblox.com.');
+  }
+
   if (settings.customFFlags) {
     let ok = false;
     try { const v = JSON.parse(settings.customFFlags); ok = !!v && typeof v === 'object' && !Array.isArray(v); } catch { /* invalid */ }
