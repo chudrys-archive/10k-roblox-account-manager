@@ -47,6 +47,7 @@ const DEFAULTS = {
   gfx: { lighter: false, msaa: 'default', texture: 'default', graySky: false, noGrass: false, lowestQuality: false, pauseLighting: false },
   minimizeOnLaunch: false,     // each client is minimized once it reaches a game, without taking focus
   launchArgs: '',              // extra words added to each roblox-player: launch link
+  protectSignIn: true,        // wait for each client to finish signing in before the next one starts (uses signInGapSec)
   mainOutOfSelectAll: true,    // Select all on Play leaves the Main account out
   cpuFair: false,              // the CPU cap shrinks as more clients run (90% of the PC shared between them)
   spreadCores: false,          // each client is pinned to its own pair of CPU cores, round robin
@@ -295,6 +296,7 @@ class Settings extends EventEmitter {
       };
     }
     next.minimizeOnLaunch = !!next.minimizeOnLaunch;
+    next.protectSignIn = next.protectSignIn !== false;
     next.mainOutOfSelectAll = next.mainOutOfSelectAll !== false;
     next.cpuFair = !!next.cpuFair;
     next.spreadCores = !!next.spreadCores;

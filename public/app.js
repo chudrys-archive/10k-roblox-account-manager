@@ -1741,7 +1741,7 @@ function applyLook() {
   const de = document.documentElement;
   const acc = look.get('accent', '');
   if (acc) de.setAttribute('data-accent', acc); else de.removeAttribute('data-accent');
-  const mo = look.get('motion', 'on');
+  const mo = look.get('motion9', 'on');
   if (mo === 'off' || mo === 'reduced') de.setAttribute('data-motion', mo); else de.removeAttribute('data-motion');
   de.setAttribute('data-nav', 'left');
   de.setAttribute('data-navsize', 'full');
@@ -1751,12 +1751,12 @@ function relayoutNav() { navIndPlaced = false; applyLook(); requestAnimationFram
 function appearanceCard() {
   const acc = look.get('accent', '');
   const sw = ACCENTS.map(([id, name, col]) => '<button type="button" class="swatch ' + (acc === id ? 'on' : '') + '" data-accent="' + id + '" title="' + name + '" aria-label="' + name + '" style="--c:' + col + '"></button>').join('');
-  const off = look.get('motion', 'on') === 'off';
+  const off = look.get('motion9', 'on') === 'off';
   return '<div class="card"><h3>' + icon('contrast') + 'Appearance</h3><p class="small muted" style="margin:0 0 6px">Saved in this window only, applied instantly. No need to press Save.</p>'
     + '<label class="f">Theme</label><div class="seg">' + [['dark', 'Dark'], ['light', 'Light']].map(([id, n]) => '<button type="button" class="' + (document.documentElement.getAttribute('data-theme') === id ? 'on' : '') + '" data-theme-set="' + id + '">' + n + '</button>').join('') + '</div>'
     + '<label class="f">Corners</label><div class="seg">' + [['square', 'Square'], ['soft', 'Soft'], ['default', 'Default'], ['round', 'Round'], ['rounder', 'Rounder']].map(([id, n]) => '<button type="button" class="' + (look.get('corners', 'default') === id ? 'on' : '') + '" data-look="corners" data-v="' + id + '">' + n + '</button>').join('') + '</div>'
     + '<label class="f">Account rows</label><div class="seg">' + [['detailed', 'Detailed'], ['compact', 'Compact']].map(([id, n]) => '<button type="button" class="' + ((id === 'compact') === !!store.get('compact', false) ? 'on' : '') + '" data-dens="' + id + '">' + n + '</button>').join('') + '</div>'
-    + '<label class="f">Accent colour</label><div class="swatches">' + sw + '</div><div class="toggle-row"><label class="switch"><input type="checkbox" id="look-motion" ' + (off ? 'checked' : '') + '><span></span></label><div class="txt">Reduce animations<small>Turns off the page, dialog and toast transitions. Windows\' own reduce-motion setting is always respected too.</small></div></div></div>';
+    + '<label class="f">Accent colour</label><div class="swatches">' + sw + '</div><div class="toggle-row"><label class="switch"><input type="checkbox" id="look-motion" ' + (off ? 'checked' : '') + '><span></span></label><div class="txt">Reduce animations<small>Turns off the page, dialog and toast transitions.</small></div></div></div>';
 }
 $('#settings-form').addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-accent]');
@@ -1777,7 +1777,7 @@ $('#btn-navsize').addEventListener('click', () => {
 });
 $('#settings-form').addEventListener('change', (e) => {
   if (e.target.id !== 'look-motion') return;
-  look.set('motion', e.target.checked ? 'off' : 'on'); applyLook();
+  look.set('motion9', e.target.checked ? 'off' : 'on'); applyLook();
 });
 applyLook();
 

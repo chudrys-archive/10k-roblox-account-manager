@@ -488,9 +488,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent-text); bo
 @keyframes unfold { from { opacity: .5; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .settings-grid .card.unfold > :not(h3) { animation: unfold var(--t) var(--ease-out) both; }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
-}
 
 /* ---------- option controls: segmented choices, option cards, steps ---------- */
 .seg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
@@ -920,12 +917,11 @@ details.more[open] > summary { background: var(--sel); color: var(--text); }
   .tab { padding: 8px 16px 96px; }
   .brand > div span { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 :root[data-motion="off"] * { transition: none !important; animation: none !important; }
 /* =====================================================================================================
    v9: liquid motion and the RoAlt-style settings page. Navigation sits in the top bar; one white pill slides
    between pages; segmented controls have a sliding pill too; pages pour in; switches stretch while pressed.
-   Motion On / Reduced / Off (Settings > Appearance) and the system's reduced-motion setting are respected.
+   Motion On / Reduced / Off (Settings > Appearance). Windows animation settings are not used, so motion shows on every PC unless turned off here.
    ===================================================================================================== */
 :root {
   --r-sm: 8px; --r: 11px; --r-lg: 16px;
@@ -1152,7 +1148,6 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
   .row-c { justify-content: flex-start; flex-wrap: wrap; }
 }
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { transition: none !important; animation: none !important; }
-@media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) * { transition-duration: .01s !important; animation-duration: .01s !important; } }
 #exec-finder .btn-row { justify-content: flex-start; }
 #exec-finder .btn-row .btn { flex: 0 0 auto; }
 #exec-finder .exec-dirrow { display: flex; gap: 8px; }

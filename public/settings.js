@@ -96,7 +96,7 @@ function rowsSchema() {
     { area: 'Launching', icon: 'play', secs: [
       { id: 'starting', title: 'Starting', rows: [
         { id: 'multi', t: 'Multi-instance', d: 'One client per account, side by side.', goals: ['more'], c: 'toggle', k: 'multiInstance' },
-        { id: 'signin', t: 'Protect each client\'s sign-in', d: 'The next client starts signing in only after the previous one had this long. Stops error 773 and verification prompts.', goals: ['safe'], c: 'num', k: 'signInGapSec', unit: 's', opts: { min: 30, max: 600 } },
+        { id: 'signin', t: 'Protect each client\'s sign-in', d: 'Waits for each client to finish signing in before the next one starts. Stops error 773 and verification prompts.', goals: ['safe'], c: 'toggle', k: 'protectSignIn' },
         { id: 'delay', t: 'Launch delay', d: 'Gap between one launch and the next.', c: 'num', k: 'launchDelaySec', unit: 's', opts: { min: 0, max: 120 } },
         { id: 'args', t: 'Launch arguments', d: 'Extra words after each launch link.', c: 'text', k: 'launchArgs', ph: 'none' },
         { id: 'mainout', t: 'Keep MAIN out of select-all', d: 'Select all on Play leaves your Main account out.', goals: ['safe'], c: 'toggle', k: 'mainOutOfSelectAll' },
@@ -131,7 +131,7 @@ function rowsSchema() {
         { id: 'bg', t: 'Background image', d: 'A picture behind every page. It stays on this PC.', goals: ['look'], c: 'custom', html: () => ctl.btn('Choose\u2026', 'data-act="bg-choose"') + (localStorage.getItem('iram_bgimg') ? ctl.btn('Remove', 'data-act="bg-clear"', 'ghost') : '') },
         { id: 'density', t: 'Density', d: 'Row height in the accounts list.', goals: ['look'], c: 'custom', html: () => ctl.pills('look.density', [['detailed', 'Detailed'], ['compact', 'Compact']], store.get('compact', false) ? 'compact' : 'detailed') },
         { id: 'sound', t: 'Sound effects', d: 'Subtle sounds for clicks, switches and notifications.', goals: ['look'], c: 'custom', html: () => ctl.toggle('look.sound', look.get('sound', 'off') === 'on') },
-        { id: 'motion', t: 'Motion', d: 'Liquid motion: pills flow, pages pour in, controls stretch. Kept on this PC.', goals: ['look'], c: 'custom', html: () => ctl.pills('look.motion', [['on', 'On'], ['reduced', 'Reduced'], ['off', 'Off']], look.get('motion', 'on')) },
+        { id: 'motion', t: 'Motion', d: 'Liquid motion: pills flow, pages pour in, controls stretch. Kept on this PC.', goals: ['look'], c: 'custom', html: () => ctl.pills('look.motion', [['on', 'On'], ['reduced', 'Reduced'], ['off', 'Off']], look.get('motion9', 'on')) },
       ] },
       { id: 'window', title: 'Window', rows: [
         { id: 'tray', t: 'Close to tray', d: 'The window hides; running clients and auto-rejoin keep working. Open it again from the tray icon.', c: 'toggle', get: () => !!st.tray.closeToTray, set: (v) => ({ tray: { closeToTray: v, ...(v ? { enabled: true } : {}) } }) },
@@ -453,7 +453,7 @@ $('#set-side').addEventListener('click', (e) => {
     const el = document.getElementById(j.dataset.jump);
     if (!el) return;
     const tab = $('#tab-settings');
-    tab.scrollTo({ top: tab.scrollTop + el.getBoundingClientRect().top - tab.getBoundingClientRect().top - 12, behavior: look.get('motion', 'on') === 'off' ? 'auto' : 'smooth' });
+    tab.scrollTo({ top: tab.scrollTop + el.getBoundingClientRect().top - tab.getBoundingClientRect().top - 12, behavior: look.get('motion9', 'on') === 'off' ? 'auto' : 'smooth' });
   }
 });
 
@@ -535,7 +535,7 @@ function onPill(id, v, b) {
   sfx('click');
   if (id === 'look.theme') { setThemeMode(v); pickPill(p, v); return; }
   if (id === 'look.corners') { look.set('corners', v); applyLook(); pickPill(p, v); requestAnimationFrame(() => $$('.pills').forEach(placePill)); return; }
-  if (id === 'look.motion') { look.set('motion', v); applyLook(); pickPill(p, v); return; }
+  if (id === 'look.motion') { look.set('motion9', v); applyLook(); pickPill(p, v); return; }
   if (id === 'look.density') { if ((v === 'compact') !== !!store.get('compact', false)) $('#btn-density').click(); pickPill(p, v); return; }
   if (id === 'watch.every') { saveSetting({ validateEveryHours: Number(v) }); pickPill(p, v); return; }
   if (id === 'afk.action') { saveSetting({ antiAfk: { action: v } }); pickPill(p, v); return; }

@@ -802,6 +802,7 @@ class Launcher extends EventEmitter {
 
   /** Multi-instance: wait until every other client started here has been up long enough to finish signing in. */
   async waitForSignInsSettled(accountId, job) {
+    if (this.settings.get('protectSignIn') === false) return;
     const gap = Number(this.settings.get('signInGapSec'));
     const settleMs = (gap > 0 ? gap : 60) * 1000;
     const deadline = Date.now() + Math.max(10 * 60 * 1000, 2 * settleMs);
