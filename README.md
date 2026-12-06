@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v8.1:** the layout now follows RoAlt's: black surfaces, a floating pill navigation bar (Home, Play, Accounts, Performance, Servers, Monitor, Settings), a two-step Play page (who, then where), live client cards on Home, and Settings split into areas. Features that app doesn't have were removed from the interface (Experiments, memory snapshots and maps, cookie checker, ban checker); the executor watch stays. The installer now adds the app to Windows Settings > Apps, so it can be uninstalled from there.
+
 **v8 redesign:** a new flat look with a left sidebar, fewer tiles and buttons on screen, and Settings split into a category list so you see one section at a time. It is still plain HTML and CSS with no blur or glow effects, so it stays light on any PC.
 
 ## Run

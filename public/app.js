@@ -51,6 +51,9 @@ const ICONS = {
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   flask: '<path d="M9 3h6M10 3v6L4.6 18.2A1.6 1.6 0 0 0 6 20.6h12a1.6 1.6 0 0 0 1.4-2.4L14 9V3"/><path d="M7.5 15h9"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
+  home: '<path d="M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10"/>',
+  pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/>',
 };
 const FILLED = new Set(['play']);
 const icon = (n) => `<svg class="i${FILLED.has(n) ? ' fill' : ''}" viewBox="0 0 24 24">${ICONS[n] || ''}</svg>`;
@@ -225,10 +228,14 @@ function launchInput() { return { input: $('#launch-input').value.trim(), jobId:
 
 // ============================================================ tabs
 function showTab(name) {
-  $$('.nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  const asPerf = name === 'performance';
+  if (asPerf) { name = 'settings'; settingsSec = 'Performance'; }
+  $$('.nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === (asPerf ? 'performance' : name)));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + name));
-  store.set('tab.v2', name);
+  store.set('tab.v2', asPerf ? 'settings' : name);
   if (name === 'clients' && S && !S.locked) { renderHealth(); renderFleet(); }
+  if (name === 'home' && S && !S.locked) renderHome();
+  if (name === 'play' && S && !S.locked) renderPlay();
   if (name === 'logs') { errCount = 0; renderNav(); renderLogs(); }
   if (name === 'settings') { renderSettings(true); refreshBackups().catch(() => {}); }
   if (name === 'experiments') { renderExperiments(); const ap = $('#audit-path'); if (ap && !ap.value && S && S.settings.executor) ap.value = S.settings.executor.scriptsPath || ''; }
@@ -251,7 +258,7 @@ function placeNavInd() {
 new ResizeObserver(placeNavInd).observe($('.nav'));
 window.addEventListener('resize', placeNavInd);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeNavInd);
-showTab(store.get('tab.v2', 'clients'));
+showTab(['home', 'play', 'accounts', 'servers', 'clients', 'settings'].includes(store.get('tab.v2')) ? store.get('tab.v2') : 'home');
 document.addEventListener('click', (e) => {
   const g = e.target.closest('[data-goto]');
   if (g) { showTab(g.dataset.goto); return; }
@@ -297,7 +304,7 @@ function connect() {
 }
 call('/ui/logs').then((l) => logs.push(...l)).catch(() => {});
 connect();
-setInterval(() => { if (S && !S.locked && !document.hidden) { renderStats(); renderAfk(); renderHealth(); renderFleet(); } }, 1000);
+setInterval(() => { if (S && !S.locked && !document.hidden) { renderStats(); renderAfk(); renderHealth(); renderFleet(); renderHome(); } }, 1000);
 setInterval(() => { if (S && !S.locked && !document.hidden) renderTable(); }, 10000);
 
 function render() {
@@ -316,6 +323,8 @@ function render() {
   renderAfk();
   renderWindows();
   renderGuard();
+  renderHome();
+  renderPlay();
   if (!settingsDirty && $('#tab-settings').classList.contains('active')) renderSettings();
 }
 
@@ -400,6 +409,8 @@ function renderStats() {
     ['hex', 'Robux', fmtNum(robux), 'across all accounts'],
     ...(S.launcher.unknown.length ? [['cpu', 'Untracked', S.launcher.unknown.length, 'not started here']] : []),
   ];
+  const sub = $('#acc-sub');
+  if (sub) sub.innerHTML = `${acc.length} total${bad + banned + verify ? ` \u00b7 <span class="err">${bad + banned + verify} need${bad + banned + verify === 1 ? 's' : ''} a check</span>` : ''}`;
   const t = `${inst.length ? `(${inst.length}) ` : ''}10k's Account Manager`;
   if (document.title !== t) document.title = t;
   renderQueueBanner();
@@ -687,7 +698,7 @@ function renderSelbar() {
   $('#sel-n').textContent = `${n} selected`;
 }
 
-function selectionChanged() { renderTable(); renderSelbar(); }
+function selectionChanged() { renderTable(); renderSelbar(); renderPlay(); }
 
 $('#acc-table tbody').addEventListener('click', (e) => {
   const tr = e.target.closest('tr[data-id]');
@@ -1613,6 +1624,18 @@ $('#settings-form').addEventListener('click', (e) => {
 });
 let settingsSec = '';
 const secKey = (h) => h.textContent.trim().toLowerCase();
+// Settings areas, like the sidebar of the app they mirror: each area shows all of its sections together.
+const SET_AREAS = [
+  ['Performance', 'gauge', ['performance preset', 'windows & performance', 'audio']],
+  ['Launching', 'play', ['launching', 'keep-alive watchdog', 'anti-afk', 'captcha guard', 'executor']],
+  ['Appearance', 'contrast', ['appearance', 'general']],
+  ['Security', 'lock', ['vault security']],
+  ['Remote', 'globe', ['local api', 'discord alerts', 'api reference']],
+  ['Data', 'layers', ['backups']],
+  ['Shortcuts', 'zap', ['tray and hotkeys']],
+  ['About', 'hex', ['app']],
+];
+const areaOf = (title) => (SET_AREAS.find((a) => a[2].includes(title)) || ['More'])[0];
 function applySettingsFilter() {
   const form = $('#settings-form');
   const q = (($('#settings-search') || {}).value || '').trim().toLowerCase();
@@ -1628,7 +1651,7 @@ function applySettingsFilter() {
       if (flds.length) flds.forEach((f) => { const hit = titleHit || f.dataset.q.includes(q); f.classList.toggle('hidden', !hit); if (hit) any = true; });
       else any = titleHit || card.textContent.toLowerCase().includes(q);
     } else flds.forEach((f) => f.classList.remove('hidden'));
-    card.classList.toggle('hidden', !any || (!q && title !== settingsSec));
+    card.classList.toggle('hidden', !any || (!q && areaOf(title) !== settingsSec));
     if (any) shown++;
   });
   let nr = form.querySelector('.no-results');
@@ -1640,25 +1663,16 @@ function applySettingsFilter() {
 function decorateSettings() {
   const heads = $$('#settings-form .settings-grid > .card > h3');
   if (!heads.length) return;
-  if (!settingsSec || !heads.some((h) => secKey(h) === settingsSec)) settingsSec = secKey(heads[0]);
+  const keys = heads.map(secKey);
+  const areas = SET_AREAS.filter((a) => a[2].some((k) => keys.includes(k)));
+  if (keys.some((k) => areaOf(k) === 'More')) areas.push(['More', 'gear', []]);
+  if (!areas.some((a) => a[0] === settingsSec)) settingsSec = areas[0][0];
   const form = $('#settings-form');
   const prev = form.querySelector('.set-nav');
   if (prev) prev.replaceWith();
   const nav = document.createElement('nav');
   nav.className = 'set-nav';
-  const btn = (h) => `<button type="button" data-sec="${esc(secKey(h))}" class="${secKey(h) === settingsSec ? 'on' : ''}">${h.innerHTML}</button>`;
-  const byKey = new Map(heads.map((h) => [secKey(h), h]));
-  const used = new Set();
-  const group = (label, keys) => {
-    const list = keys.map((k) => byKey.get(k)).filter(Boolean);
-    list.forEach((h) => used.add(secKey(h)));
-    return list.length ? `<div class="set-grp">${label}</div>${list.map(btn).join('')}` : '';
-  };
-  nav.innerHTML = group('Basics', ['performance preset', 'appearance', 'general', 'app'])
-    + group('Launching', ['launching', 'keep-alive watchdog', 'anti-afk', 'captcha guard', 'windows & performance', 'audio'])
-    + group('Connections', ['discord alerts', 'executor', 'tray and hotkeys', 'local api', 'api reference'])
-    + group('Data and security', ['vault security', 'backups'])
-    + group('More', heads.map(secKey).filter((k) => !used.has(k)));
+  nav.innerHTML = areas.map(([label, ic]) => `<button type="button" data-sec="${esc(label)}" class="${label === settingsSec ? 'on' : ''}">${icon(ic)}${esc(label)}</button>`).join('');
   form.prepend(nav);
   applySettingsFilter();
 }
@@ -1715,7 +1729,7 @@ $('#settings-form').addEventListener('click', async (e) => {
 });
 const NAV_POS = [['left', 'Left'], ['top', 'Top'], ['bottom', 'Bottom']];
 const NAV_SIZE = [['full', 'Full'], ['compact', 'Compact (floating)']];
-const ACCENTS = [['', 'Blue', '#4f8cff'], ['white', 'White', '#e9e9ee'], ['teal', 'Teal', '#14b8a6'], ['violet', 'Violet', '#8b6cff'], ['rose', 'Rose', '#f43f6e'], ['amber', 'Amber', '#f59e0b']];
+const ACCENTS = [['', 'White', '#e9e9ee'], ['blue', 'Blue', '#4f8cff'], ['teal', 'Teal', '#14b8a6'], ['violet', 'Violet', '#8b6cff'], ['rose', 'Rose', '#f43f6e'], ['amber', 'Amber', '#f59e0b']];
 const look = {
   get(k, d) { try { return localStorage.getItem('iram_' + k) || d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('iram_' + k, v); } catch { /* private mode */ } },
@@ -1727,13 +1741,18 @@ function applyLook() {
   if (look.get('motion', 'on') === 'off') de.setAttribute('data-motion', 'off'); else de.removeAttribute('data-motion');
   de.setAttribute('data-nav', 'left');
   de.setAttribute('data-navsize', 'full');
+  de.setAttribute('data-corners', look.get('corners', 'default'));
 }
 function relayoutNav() { navIndPlaced = false; applyLook(); requestAnimationFrame(placeNavInd); }
 function appearanceCard() {
   const acc = look.get('accent', '');
   const sw = ACCENTS.map(([id, name, col]) => '<button type="button" class="swatch ' + (acc === id ? 'on' : '') + '" data-accent="' + id + '" title="' + name + '" aria-label="' + name + '" style="--c:' + col + '"></button>').join('');
   const off = look.get('motion', 'on') === 'off';
-  return '<div class="card"><h3>' + icon('contrast') + 'Appearance</h3><p class="small muted" style="margin:0 0 6px">Saved in this window only, applied instantly. No need to press Save.</p><label class="f">Accent colour</label><div class="swatches">' + sw + '</div><div class="toggle-row"><label class="switch"><input type="checkbox" id="look-motion" ' + (off ? 'checked' : '') + '><span></span></label><div class="txt">Reduce animations<small>Turns off the page, dialog and toast transitions. Windows\' own reduce-motion setting is always respected too.</small></div></div></div>';
+  return '<div class="card"><h3>' + icon('contrast') + 'Appearance</h3><p class="small muted" style="margin:0 0 6px">Saved in this window only, applied instantly. No need to press Save.</p>'
+    + '<label class="f">Theme</label><div class="seg">' + [['dark', 'Dark'], ['light', 'Light']].map(([id, n]) => '<button type="button" class="' + (document.documentElement.getAttribute('data-theme') === id ? 'on' : '') + '" data-theme-set="' + id + '">' + n + '</button>').join('') + '</div>'
+    + '<label class="f">Corners</label><div class="seg">' + [['square', 'Square'], ['soft', 'Soft'], ['default', 'Default'], ['round', 'Round'], ['rounder', 'Rounder']].map(([id, n]) => '<button type="button" class="' + (look.get('corners', 'default') === id ? 'on' : '') + '" data-look="corners" data-v="' + id + '">' + n + '</button>').join('') + '</div>'
+    + '<label class="f">Account rows</label><div class="seg">' + [['detailed', 'Detailed'], ['compact', 'Compact']].map(([id, n]) => '<button type="button" class="' + ((id === 'compact') === !!store.get('compact', false) ? 'on' : '') + '" data-dens="' + id + '">' + n + '</button>').join('') + '</div>'
+    + '<label class="f">Accent colour</label><div class="swatches">' + sw + '</div><div class="toggle-row"><label class="switch"><input type="checkbox" id="look-motion" ' + (off ? 'checked' : '') + '><span></span></label><div class="txt">Reduce animations<small>Turns off the page, dialog and toast transitions. Windows\' own reduce-motion setting is always respected too.</small></div></div></div>';
 }
 $('#settings-form').addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-accent]');
@@ -1843,7 +1862,7 @@ function renderSettings(force) {
     </div>
     <div class="card"><h3>${icon('power')}App</h3>
       <p class="small muted" style="margin-top:0">"Start Manager.vbs" (or the desktop shortcut) runs the manager without a console window. Quitting never closes your Roblox clients.</p>
-      <div class="btn-row"><button class="btn" type="button" id="btn-shortcut">Create desktop shortcut</button><button class="btn" type="button" id="btn-test-alert">${icon('bell')}Send test alert</button><button class="btn" type="button" id="btn-captcha-test">CAPTCHA simulator</button><button class="btn" type="button" id="btn-diag">Export diagnostics</button></div>
+      <div class="btn-row"><button class="btn" type="button" id="btn-shortcut">Create desktop shortcut</button><button class="btn" type="button" id="btn-test-alert">${icon('bell')}Send test alert</button><button class="btn" type="button" id="btn-captcha-test" hidden>CAPTCHA simulator</button><button class="btn" type="button" data-goto="logs">Activity log</button><button class="btn" type="button" id="btn-diag">Export diagnostics</button></div>
       <p class="small muted" style="margin:8px 0 0">Diagnostics is a text file for bug reports: versions, findings, fleet and run summaries, settings and recent activity. Cookies, passwords, webhooks, account names and your Windows user name are left out.</p>
     </div>
     <div class="card"><h3>${icon('server')}API reference</h3><div class="small muted">Base: <span class="mono">${esc(S.apiUrl)}</span><br>
@@ -1985,7 +2004,7 @@ function openShortcuts() {
 document.addEventListener('keydown', (e) => {
   const typing = e.target.matches('input, textarea, select, button, a, [contenteditable]');
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('#palette')) closePalette(); else if (S && !S.locked && !$('#dialog')) openPalette(); return; }
-  if (e.altKey && !e.ctrlKey && /^[1-6]$/.test(e.key) && !$('#palette') && !$('#dialog')) { e.preventDefault(); showTab(PAGES[Number(e.key) - 1][0]); return; }
+  if (e.altKey && !e.ctrlKey && /^[1-7]$/.test(e.key) && !$('#palette') && !$('#dialog')) { e.preventDefault(); showTab(PAGES[Number(e.key) - 1][0]); return; }
   if (e.key === 'Escape') {
     if ($('#palette')) return closePalette();
     if ($('#menu')) return closeMenu();
@@ -2219,7 +2238,7 @@ async function renderRuns() {
 setInterval(() => { if (S && !S.locked && $('#tab-clients').classList.contains('active')) renderRuns(); }, 5000);
 
 // ============================================================ command palette (Ctrl+K) and page shortcuts (Alt+1..6)
-const PAGES = [['clients', 'Clients'], ['accounts', 'Accounts'], ['servers', 'Servers'], ['logs', 'Activity'], ['experiments', 'Experiments'], ['settings', 'Settings']];
+const PAGES = [['home', 'Home'], ['play', 'Play'], ['accounts', 'Accounts'], ['performance', 'Performance'], ['servers', 'Servers'], ['clients', 'Monitor'], ['settings', 'Settings']];
 function paletteCommands() {
   const cmds = [];
   const add = (group, label, hint, fn) => cmds.push({ group, label, hint, fn });
@@ -2236,10 +2255,8 @@ function paletteCommands() {
   add('Action', 'Select all accounts', 'Ctrl+A', () => { visibleAccounts().filter((a) => !a.main).forEach((a) => selected.add(a.id)); selectionChanged(); });
   add('Action', 'Clear selection', 'Esc', () => { selected.clear(); selectionChanged(); });
   add('Action', 'Close all clients (one by one)', '', () => { showTab('clients'); $('#fleet-close').click(); });
-  add('Action', 'Tile Roblox windows', '', () => { showTab('accounts'); $('#btn-tile').click(); });
-    add('Action', 'Free RAM on all clients (one by one)', '', () => { showTab('accounts'); $('#btn-trim').click(); });
-  add('Action', 'Take a memory snapshot', '', () => { showTab('clients'); $('#fleet-snap').click(); });
-  add('Action', 'Take a memory map', '', () => { showTab('clients'); $('#fleet-map').click(); });
+  add('Action', 'Tile Roblox windows', '', () => { $('#btn-tile').click(); });
+    add('Action', 'Free RAM on all clients (one by one)', '', () => { $('#btn-trim').click(); });
   add('Action', 'Back up now', '', async () => { const b = await call('/ui/backups/create', {}); toast('ok', `Backup made: ${b.name}`); if (backupsCache) await refreshBackups(); });
   add('Action', 'Switch light / dark', '', () => $('#btn-theme').click());
   add('Action', 'Export activity log', '', () => { showTab('logs'); $('#log-export').click(); });
@@ -2298,4 +2315,110 @@ $('#btn-palette').addEventListener('click', () => { if (S && !S.locked) openPale
 // "More" menu on the Accounts toolbar: closes when you pick something or click elsewhere.
 document.addEventListener('click', (e) => {
   $$('details.more[open]').forEach((d) => { if (!d.contains(e.target) || e.target.closest('.more-menu .btn')) d.removeAttribute('open'); });
+});
+
+
+// ============================================================ Home (live clients as cards) and Play (who + where)
+let homeCompact = store.get('homeCompact', false);
+let playGroup = '';
+let playFilter = '';
+const avatarOf = (a) => `<div class="avatar">${a.avatarUrl ? `<img src="${esc(a.avatarUrl)}" alt="" loading="lazy">` : `<div class="ph">${esc(String(nameOf(a)).slice(0, 2).toUpperCase())}</div>`}</div>`;
+
+function renderHome() {
+  if (!S || S.locked) return;
+  const insts = S.launcher.instances;
+  const n = insts.length;
+  const f = S.launcher.fleet || {};
+  $('#home-title').textContent = n ? `${n} account${n === 1 ? '' : 's'} playing` : 'Home';
+  const where = n ? (insts.find((i) => i.target && i.target.label) || {}).target : null;
+  const ka = S.accounts.filter((a) => a.keepAlive.enabled).length;
+  $('#home-sub').textContent = n
+    ? `${where && where.label ? `In ${where.label}. ` : ''}Keep-alive is ${ka ? `on for ${ka} account${ka === 1 ? '' : 's'}` : 'off'}.`
+    : 'Nothing is running right now.';
+  const mem = insts.reduce((t, i) => t + (i.memMB || 0), 0);
+  const level = f.room == null ? '' : f.room > 2 ? 'ok' : 'warn';
+  setHtml('#home-bar', n ? `<span class="pill ${level}">${f.room == null ? 'Measuring room' : f.room > 2 ? 'Plenty of room' : `Room for ${f.room} more`}</span>
+    <span class="pill">CPU <b>${f.cpuPct != null ? f.cpuPct.toFixed(0) : '–'}%</b></span><span class="pill">Memory <b>${(mem / 1024).toFixed(1)} GB</b></span>
+    <span class="spacer"></span><div class="seg"><button type="button" data-hc="0" class="${homeCompact ? '' : 'on'}">Detailed</button><button type="button" data-hc="1" class="${homeCompact ? 'on' : ''}">Compact</button></div>` : '');
+  $('#home-empty').classList.toggle('hidden', n > 0);
+  $('#home-cards').classList.toggle('compact', homeCompact);
+  setHtml('#home-cards', insts.map((i) => {
+    const a = accById(i.accountId); if (!a) return '';
+    const dis = i.log && i.log.disconnectedAt;
+    const tone = dis || i.hung ? 'err' : i.log && !i.log.inGame ? 'warn' : 'ok';
+    const wd = S.watchdog[a.id];
+    return `<div class="hcard" data-id="${esc(a.id)}">
+      <div class="hc-top">${avatarOf(a)}<div class="hc-name"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">MAIN</span>' : ''}</b>
+        <span class="muted">${esc((i.target && i.target.label) || 'In game')} · ${fmtDur(Date.now() - i.startedAt)}</span></div><span class="dot ${tone}"></span></div>
+      <div class="hc-tags">${a.keepAlive.enabled ? `<span class="hc-tag">Keep-alive${wd && wd.status && wd.status !== 'running' ? ' · ' + esc(wd.status) : ''}</span>` : ''}${dis ? `<span class="hc-tag err">Disconnected</span>` : ''}${i.hung ? '<span class="hc-tag err">Not responding</span>' : ''}</div>
+      <div class="hc-stats"><span>CPU <b>${i.cpuPct == null ? '–' : i.cpuPct.toFixed(1) + '%'}</b></span><span>Memory <b>${i.memMB ?? '?'} MB</b></span></div>
+      <div class="hc-act"><button class="btn sm" data-hact="focus">${icon('focus')}Show</button><button class="btn sm" data-hact="minimize">${icon('min')}Minimize</button><button class="btn sm ghost danger" data-hact="stop">${icon('stop')}Stop</button></div>
+    </div>`;
+  }).join(''));
+}
+$('#tab-home').addEventListener('click', (e) => {
+  const hc = e.target.closest('[data-hc]');
+  if (hc) { homeCompact = hc.dataset.hc === '1'; store.set('homeCompact', homeCompact); renderHome(); return; }
+  const b = e.target.closest('[data-hact]');
+  if (!b) return;
+  const id = b.closest('.hcard').dataset.id;
+  if (b.dataset.hact === 'stop') run(() => ACT.stop([id]));
+  else run(() => ACT.window(id, b.dataset.hact));
+});
+
+function playState(a) {
+  if (instOf(a.id)) return ['In game', 'ok'];
+  if (S.launcher.queued.includes(a.id)) return ['Launching…', 'warn'];
+  if (a.status === 'verify') return ['Needs a check', 'warn'];
+  if (a.status === 'invalid') return ['Signed out', 'err'];
+  if (a.status === 'banned') return ['Banned', 'err'];
+  return [a.presence && a.presence.type === 2 ? 'Playing elsewhere' : 'Ready', ''];
+}
+function playList() {
+  const f = playFilter.trim().toLowerCase().replace(/^@/, '');
+  return S.accounts.filter((a) => (!playGroup || a.group === playGroup)
+    && (!f || [a.username, a.alias, a.displayName, String(a.userId)].some((x) => (x || '').toLowerCase().includes(f))));
+}
+function renderPlay() {
+  if (!S || S.locked) return;
+  const groups = [...new Set(S.accounts.map((a) => a.group))].sort();
+  if (playGroup && !groups.includes(playGroup)) playGroup = '';
+  setHtml('#play-chips', groups.length > 1 ? [`<span class="chip ${!playGroup ? 'on' : ''}" data-pg="">All</span>`, ...groups.map((g) => `<span class="chip ${g === playGroup ? 'on' : ''}" data-pg="${esc(g)}">${esc(g)} <span class="muted">${S.accounts.filter((x) => x.group === g).length}</span></span>`)].join('') : '');
+  const list = playList();
+  const n = selIds().length;
+  $('#play-count').textContent = `${n} of ${S.accounts.length} picked`;
+  $('#play-all').textContent = list.length && list.every((a) => selected.has(a.id)) ? 'Clear' : 'Select all';
+  setHtml('#pick-grid', list.length ? list.map((a) => {
+    const [txt, tone] = playState(a);
+    return `<button type="button" class="pick ${selected.has(a.id) ? 'on' : ''}" data-id="${esc(a.id)}"><span class="pk-cb"></span>${avatarOf(a)}<span class="pk-t"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">MAIN</span>' : ''}</b><small class="${tone}">${esc(txt)}</small></span></button>`;
+  }).join('') : `<div class="muted small" style="grid-column:1/-1;padding:16px 4px">${S.accounts.length ? 'No account matches.' : 'No accounts yet. Add one on the Accounts page.'}</div>`);
+}
+$('#play-filter').addEventListener('input', (e) => { playFilter = e.target.value; renderPlay(); });
+$('#play-chips').addEventListener('click', (e) => { const c = e.target.closest('[data-pg]'); if (c) { playGroup = c.dataset.pg; renderPlay(); } });
+$('#play-all').addEventListener('click', () => {
+  const list = playList().filter((a) => !a.main);
+  const all = list.length && list.every((a) => selected.has(a.id));
+  list.forEach((a) => (all ? selected.delete(a.id) : selected.add(a.id)));
+  selectionChanged();
+});
+$('#pick-grid').addEventListener('click', (e) => {
+  const p = e.target.closest('.pick'); if (!p) return;
+  const id = p.dataset.id;
+  selected.has(id) ? selected.delete(id) : selected.add(id);
+  lastClicked = id;
+  selectionChanged();
+});
+
+$('#settings-form').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-theme-set]');
+  if (t) {
+    if (document.documentElement.getAttribute('data-theme') !== t.dataset.themeSet) $('#btn-theme').click();
+    $$('#settings-form [data-theme-set]').forEach((x) => x.classList.toggle('on', x === t));
+    return;
+  }
+  const d = e.target.closest('[data-dens]');
+  if (d) {
+    if ((d.dataset.dens === 'compact') !== !!store.get('compact', false)) $('#btn-density').click();
+    $$('#settings-form [data-dens]').forEach((x) => x.classList.toggle('on', x === d));
+  }
 });

@@ -14,12 +14,14 @@
   <header class="topbar">
     <div class="brand"><img class="logo" src="/logo.svg" alt=""><div><b>10k's</b><span>Account Manager</span></div></div>
     <nav class="nav">
-      <button data-tab="clients" class="active"><svg class="i" data-icon="monitor"></svg><span>Clients</span><em class="count" id="nav-run"></em></button>
-      <button data-tab="accounts"><svg class="i" data-icon="users"></svg><span>Accounts</span><em class="count" id="nav-acc"></em></button>
-      <button data-tab="servers"><svg class="i" data-icon="server"></svg><span>Servers</span></button>
-      <button data-tab="logs"><svg class="i" data-icon="list"></svg><span>Activity</span><em class="count" id="nav-err"></em></button>
-      <button data-tab="experiments"><svg class="i" data-icon="flask"></svg><span>Experiments</span><em class="nav-tag">ADV</em></button>
-      <button data-tab="settings"><svg class="i" data-icon="gear"></svg><span>Settings</span></button>
+      <button data-tab="home" class="active" title="Home"><svg class="i" data-icon="home"></svg><span>Home</span></button>
+      <button data-tab="play" title="Play"><svg class="i fill" data-icon="play"></svg><span>Play</span><em class="count" id="nav-run"></em></button>
+      <button data-tab="accounts" title="Accounts"><svg class="i" data-icon="users"></svg><span>Accounts</span><em class="count" id="nav-acc"></em></button>
+      <button data-tab="performance" title="Performance"><svg class="i" data-icon="gauge"></svg><span>Performance</span></button>
+      <button data-tab="servers" title="Servers"><svg class="i" data-icon="server"></svg><span>Servers</span></button>
+      <button data-tab="clients" title="Monitor"><svg class="i" data-icon="pulse"></svg><span>Monitor</span></button>
+      <button data-tab="settings" title="Settings"><svg class="i" data-icon="gear"></svg><span>Settings</span></button>
+      <em id="nav-err" hidden></em>
     </nav>
     <div class="top-right">
       <div class="side-status" id="side-status"></div>
@@ -33,75 +35,45 @@
   </header>
 
   <main>
-    <!-- CLIENTS -->
-    <section id="tab-clients" class="tab active">
-      <div class="page-head"><div class="ph-text"><h1>Clients</h1><span class="sub">Every Roblox window the manager is running, live.</span></div></div>
-      <div class="health" id="health"></div>
-      <div class="preflight" id="preflight"></div>
-      <div class="panel fleet">
-        <div class="toolbar">
-          <b>Running now</b><span class="muted small" id="fleet-sub"></span><span class="spacer"></span>
-          <button class="btn sm" id="fleet-snap" title="Record handles, GDI/USER objects, threads and memory pools for every client. A second snapshot shows the change per minute"><svg class="i" data-icon="cpu"></svg>Snapshot</button>
-          <button class="btn sm" id="fleet-map" title="Walk every client's address space and total the committed memory by kind (private, image, mapped) and protection. A second map shows the change per minute"><svg class="i" data-icon="layers"></svg>Memory map</button>
-          <button class="btn sm" id="fleet-tile" title="Arrange the Roblox windows in a grid"><svg class="i" data-icon="grid"></svg>Tile</button>
-          <button class="btn sm danger" id="fleet-close" title="Close every client, one at a time"><svg class="i" data-icon="stop"></svg>Close all</button>
-        </div>
-        <div class="fleet-scroll">
-          <table class="fleet-table">
-            <thead><tr><th>Account</th><th>State</th><th>Uptime</th><th>Private memory</th><th>CPU</th><th>Growth</th><th>History</th><th>Last event</th><th>Last error</th></tr></thead>
-            <tbody id="fleet-body"></tbody>
-          </table>
-          <div class="snap hidden" id="fleet-snapout"></div>
-          <div class="fleet-empty hidden" id="fleet-empty"><div class="empty-art"><svg class="i" data-icon="monitor"></svg></div><b>No clients running</b><p>Launch an account and it appears here with live memory use and growth. Keep-alive accounts waiting to rejoin show up here too.</p><button class="btn primary" type="button" data-goto="accounts"><svg class="i" data-icon="users"></svg>Go to Accounts</button></div>
-          <div class="runs"><div class="muted runs-h">Recent runs</div><table class="fleet-table"><thead><tr><th>Account</th><th>Ended</th><th>Ran for</th><th>Peak private memory</th><th>How it ended</th></tr></thead><tbody id="runs-body"></tbody></table></div>
-        </div>
+    <!-- HOME -->
+    <section id="tab-home" class="tab active">
+      <div class="page-head"><div class="ph-text"><h1 id="home-title">Home</h1><span class="sub" id="home-sub"></span></div></div>
+      <div class="home-bar" id="home-bar"></div>
+      <div class="home-cards" id="home-cards"></div>
+      <div class="home-empty hidden" id="home-empty"><div class="empty-art"><svg class="i" data-icon="play"></svg></div><b>Nothing running</b><p>Pick who is playing and where on the Play page.</p><button class="btn primary" type="button" data-goto="play"><svg class="i fill" data-icon="play"></svg>Go to Play</button></div>
+      <div class="home-tools">
+          <div class="card">
+            <h3><svg class="i" data-icon="zap"></svg>Anti-AFK<span class="spacer"></span><label class="switch"><input type="checkbox" id="afk-toggle"><span></span></label></h3>
+            <div class="small" id="afk-info"></div>
+            <div class="btn-row"><button class="btn sm" id="btn-afk-now">Nudge all now</button></div>
+          </div>
+
+          <div class="card">
+            <h3><svg class="i" data-icon="window"></svg>Windows</h3>
+            <div class="btn-row" style="margin-top:0">
+              <button class="btn sm" id="btn-tile"><svg class="i" data-icon="grid"></svg>Tile</button>
+    <button class="btn sm" id="btn-trim" title="Release idle RAM of every client, one at a time (about 3 seconds apart)"><svg class="i" data-icon="zap"></svg>Free RAM</button>
+              <button class="btn sm danger" id="btn-kill-all"><svg class="i" data-icon="stop"></svg>Close all</button>
+            </div>
+            <div class="small" id="untracked" style="margin-top:8px"></div>
+          </div>
       </div>
     </section>
 
-    <!-- ACCOUNTS -->
-    <section id="tab-accounts" class="tab">
-      <div class="page-head"><div class="ph-text"><h1>Accounts</h1><span class="sub">Add your accounts, pick a game and launch them together.</span></div></div>
-      <div class="guard-banner hidden" id="guard-banner" role="alert"></div>
-      <div class="update-banner hidden" id="update-banner" role="status"></div>
-      <div class="stats" id="stats"></div>
-      <div class="acc-layout">
-        <div class="panel acc-main">
-          <div class="toolbar">
-            <div class="search"><svg class="i" data-icon="search"></svg><input id="filter" placeholder="Search accounts…  (Ctrl+F)"></div>
-            <div class="chips" id="group-chips"></div>
-            <div class="spacer"></div>
-            <button class="btn ghost" id="btn-validate" title="Re-check cookies, bans and Robux"><svg class="i" data-icon="check"></svg>Validate</button>
-            <details class="more">
-              <summary class="btn ghost icon" title="More account tools"><svg class="i" data-icon="more"></svg></summary>
-              <div class="more-menu">
-                <button class="btn ghost" id="btn-check" title="Check cookies without adding them: valid, created, Robux, banned"><svg class="i" data-icon="shield"></svg>Check cookies</button>
-                <button class="btn ghost" id="btn-check-ban" title="Log into one account in a separate window to see if it is banned. Nothing is added. One at a time."><svg class="i" data-icon="search"></svg>Check ban</button>
-                <button class="btn ghost" id="btn-signup" title="Open the Roblox sign-up page in a sign-in window. The new account is added once Roblox logs it in."><svg class="i" data-icon="plus"></svg>Create account</button>
-                <button class="btn ghost" id="btn-density" title="Compact rows (for many accounts)"><svg class="i" data-icon="list"></svg>Compact rows</button>
-              </div>
-            </details>
-            <button class="btn primary" id="btn-add"><svg class="i" data-icon="plus"></svg>Add account</button>
-          </div>
-          <div class="table-wrap">
-            <table id="acc-table">
-              <thead><tr>
-                <th style="width:34px"><input type="checkbox" class="cb" id="sel-all"></th>
-                <th data-sort="name">Account</th>
-                <th data-sort="group">Group</th>
-                <th data-sort="status">Status</th>
-                <th data-sort="robux">Robux</th>
-                <th data-sort="client">Client</th>
-                <th>Keep-alive</th>
-                <th></th>
-              </tr></thead>
-              <tbody></tbody>
-            </table>
-          </div>
+    <!-- PLAY -->
+    <section id="tab-play" class="tab">
+      <div class="page-head"><div class="ph-text"><h1>Play</h1><span class="sub">Who is playing, and where to.</span></div></div>
+      <div class="play-grid">
+        <div class="card play-who">
+          <h3><span class="step">1</span>Who's playing?</h3>
+          <div class="search"><svg class="i" data-icon="search"></svg><input id="play-filter" placeholder="Filter by name, @user, id" autocomplete="off"></div>
+          <div class="chips" id="play-chips"></div>
+          <div class="play-count"><span id="play-count"></span><button class="btn ghost sm" type="button" id="play-all">Select all</button></div>
+          <div class="pick-grid" id="pick-grid"></div>
         </div>
-
-        <div class="acc-side">
+        <div class="play-where">
           <div class="card">
-            <h3><svg class="i" data-icon="play"></svg>Launch</h3>
+            <h3><span class="step">2</span>Where to?</h3>
             <input id="launch-input" placeholder="Place ID, game / private / share link, or @user">
             <input id="launch-job" placeholder="Job ID (optional – exact server)" style="margin-top:8px">
             <div class="game-preview" id="preview"><span class="muted small">Paste a game to preview it. Leave empty to rejoin each account's last game.</span></div>
@@ -121,23 +93,68 @@
             <div class="fav-list" id="favs"></div>
           </div>
 
-          <div class="card">
-            <h3><svg class="i" data-icon="zap"></svg>Anti-AFK<span class="spacer"></span><label class="switch"><input type="checkbox" id="afk-toggle"><span></span></label></h3>
-            <div class="small" id="afk-info"></div>
-            <div class="btn-row"><button class="btn sm" id="btn-afk-now">Nudge all now</button></div>
-          </div>
-
-          <div class="card">
-            <h3><svg class="i" data-icon="window"></svg>Windows</h3>
-            <div class="btn-row" style="margin-top:0">
-              <button class="btn sm" id="btn-tile"><svg class="i" data-icon="grid"></svg>Tile</button>
-    <button class="btn sm" id="btn-trim" title="Release idle RAM of every client, one at a time (about 3 seconds apart)"><svg class="i" data-icon="zap"></svg>Free RAM</button>
-              <button class="btn sm danger" id="btn-kill-all"><svg class="i" data-icon="stop"></svg>Close all</button>
-            </div>
-            <div class="small" id="untracked" style="margin-top:8px"></div>
-          </div>
         </div>
       </div>
+    </section>
+
+    <!-- CLIENTS -->
+    <section id="tab-clients" class="tab">
+      <div class="page-head"><div class="ph-text"><h1>Monitor</h1><span class="sub">Every running client, live.</span></div></div>
+      <div class="health" id="health"></div>
+      <div class="preflight" id="preflight"></div>
+      <div class="panel fleet">
+        <div class="toolbar">
+          <b>Running now</b><span class="muted small" id="fleet-sub"></span><span class="spacer"></span>
+          <button class="btn sm" hidden id="fleet-snap" title="Record handles, GDI/USER objects, threads and memory pools for every client. A second snapshot shows the change per minute"><svg class="i" data-icon="cpu"></svg>Snapshot</button>
+          <button class="btn sm" hidden id="fleet-map" title="Walk every client's address space and total the committed memory by kind (private, image, mapped) and protection. A second map shows the change per minute"><svg class="i" data-icon="layers"></svg>Memory map</button>
+          <button class="btn sm" id="fleet-tile" title="Arrange the Roblox windows in a grid"><svg class="i" data-icon="grid"></svg>Tile</button>
+          <button class="btn sm danger" id="fleet-close" title="Close every client, one at a time"><svg class="i" data-icon="stop"></svg>Close all</button>
+        </div>
+        <div class="fleet-scroll">
+          <table class="fleet-table">
+            <thead><tr><th>Account</th><th>State</th><th>Uptime</th><th>Private memory</th><th>CPU</th><th>Growth</th><th>History</th><th>Last event</th><th>Last error</th></tr></thead>
+            <tbody id="fleet-body"></tbody>
+          </table>
+          <div class="snap hidden" id="fleet-snapout"></div>
+          <div class="fleet-empty hidden" id="fleet-empty"><div class="empty-art"><svg class="i" data-icon="monitor"></svg></div><b>No clients running</b><p>Launch an account and it appears here with live memory use and growth. Keep-alive accounts waiting to rejoin show up here too.</p><button class="btn primary" type="button" data-goto="accounts"><svg class="i" data-icon="users"></svg>Go to Accounts</button></div>
+          <div class="runs"><div class="muted runs-h">Recent runs</div><table class="fleet-table"><thead><tr><th>Account</th><th>Ended</th><th>Ran for</th><th>Peak private memory</th><th>How it ended</th></tr></thead><tbody id="runs-body"></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACCOUNTS -->
+    <section id="tab-accounts" class="tab">
+      <div class="page-head"><div class="ph-text"><h1>Accounts</h1><span class="sub" id="acc-sub"></span></div></div>
+      <div class="guard-banner hidden" id="guard-banner" role="alert"></div>
+      <div class="update-banner hidden" id="update-banner" role="status"></div>
+      <div class="stats hidden" id="stats"></div>
+      <div class="acc-layout">
+        <div class="panel acc-main">
+          <div class="toolbar">
+            <div class="search"><svg class="i" data-icon="search"></svg><input id="filter" placeholder="Search accounts…  (Ctrl+F)"></div>
+            <div class="chips" id="group-chips"></div>
+            <div class="spacer"></div>
+            <button class="btn ghost" id="btn-validate" title="Re-check every saved login, bans and Robux"><svg class="i" data-icon="refresh"></svg>Check all sign-ins</button>
+            <button class="btn ghost icon" id="btn-density" title="Compact rows"><svg class="i" data-icon="list"></svg></button>
+            <span hidden><button id="btn-check"></button><button id="btn-check-ban"></button><button id="btn-signup"></button></span>
+            <button class="btn primary" id="btn-add"><svg class="i" data-icon="plus"></svg>Add account</button>
+          </div>
+          <div class="table-wrap">
+            <table id="acc-table">
+              <thead><tr>
+                <th style="width:34px"><input type="checkbox" class="cb" id="sel-all"></th>
+                <th data-sort="name">Account</th>
+                <th data-sort="group">Group</th>
+                <th data-sort="status">Status</th>
+                <th data-sort="robux">Robux</th>
+                <th data-sort="client">Client</th>
+                <th>Keep-alive</th>
+                <th></th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
 
       <div class="selbar" id="selbar">
         <span class="n" id="sel-n"></span>
@@ -156,7 +173,7 @@
 
     <!-- SERVERS -->
     <section id="tab-servers" class="tab">
-      <div class="page-head"><div class="ph-text"><h1>Servers</h1><span class="sub">Browse a game's servers. Join buttons use the accounts selected on the Accounts page.</span></div></div>
+      <div class="page-head"><div class="ph-text"><h1>Servers</h1><span class="sub">Browse a game's servers. Join buttons use the accounts picked on the Play or Accounts page.</span></div></div>
       <div class="card" style="margin-bottom:14px">
         <div class="toolbar" style="padding:0;border:0">
           <div class="search" style="max-width:none"><svg class="i" data-icon="search"></svg><input id="srv-place" placeholder="Place ID or game link"></div>

@@ -68,6 +68,11 @@ internal static class WindowsLauncher
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            // Windows Settings > Apps runs "<exe> --uninstall"
+            foreach (var a in args)
+                if (string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase))
+                    return Uninstall(Array.Exists(args, x => string.Equals(x, "--quiet", StringComparison.OrdinalIgnoreCase)));
+
             // ---- Make sure the WebView2 Runtime is installed (installs it silently if not) ----
             if (!EnsureWebView2Runtime()) return 1;
 
@@ -136,6 +141,8 @@ internal static class WindowsLauncher
                 }
             }
 
+            if (isInstalledCopy || File.Exists(installedExe)) RegisterUninstall(installedExe, appDir);
+
             // ---- Extract native WebView2 loader next to the exe ----
             // The managed WebView2 assemblies P/Invoke into WebView2Loader.dll.
             // Windows finds it via the exe's directory (first entry in DLL search path).
@@ -199,6 +206,93 @@ internal static class WindowsLauncher
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
+    }
+
+    private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + AppName;
+
+    // Adds the app to Windows Settings > Apps (per user, no admin needed) with a working Uninstall button.
+    private static void RegisterUninstall(string installedExe, string appDir)
+    {
+        try
+        {
+            var v = Assembly.GetExecutingAssembly().GetName().Version;
+            string ver = v.Major + "." + v.Minor + "." + v.Build;
+            long bytes = 0;
+            try { foreach (var f in new DirectoryInfo(Path.Combine(appDir, "runtime")).GetFiles("*", SearchOption.AllDirectories)) bytes += f.Length; } catch { }
+            try { bytes += new FileInfo(installedExe).Length; } catch { }
+            using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
+            {
+                k.SetValue("DisplayName", FriendlyName);
+                k.SetValue("DisplayVersion", ver);
+                k.SetValue("Publisher", "10k");
+                k.SetValue("DisplayIcon", installedExe + ",0");
+                k.SetValue("InstallLocation", appDir);
+                k.SetValue("UninstallString", "\"" + installedExe + "\" --uninstall");
+                k.SetValue("QuietUninstallString", "\"" + installedExe + "\" --uninstall --quiet");
+                k.SetValue("EstimatedSize", (int)Math.Min(int.MaxValue, bytes / 1024), RegistryValueKind.DWord);
+                k.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            }
+        }
+        catch { /* best effort */ }
+    }
+
+    // Removes the app: stops it, removes shortcuts, the autostart entry and the Apps entry, then deletes the install folder.
+    // Saved accounts and settings (the data folder) are kept unless the person chooses to delete them.
+    private static int Uninstall(bool quiet)
+    {
+        var appDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
+        bool deleteData = false;
+        if (!quiet)
+        {
+            if (MessageBox.Show("Remove " + FriendlyName + " from this PC?\n\nRoblox and your Roblox accounts are not affected.",
+                    "Uninstall " + FriendlyName, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 0;
+            deleteData = MessageBox.Show("Also delete your saved accounts, settings and backups?\n\nYes deletes them for good. No keeps them, so a later install picks up where you left off.",
+                "Uninstall " + FriendlyName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        }
+
+        // stop anything running from the install folder (the manager, its node.exe and helpers), except this process
+        try
+        {
+            int me = Process.GetCurrentProcess().Id;
+            string root = appDir.TrimEnd('\\') + "\\";
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    if (p.Id == me) continue;
+                    string path = p.MainModule.FileName;
+                    if (path != null && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); }
+                }
+                catch { }
+            }
+        }
+        catch { }
+
+        try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
+        try { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) if (k != null) k.DeleteValue(AppName, false); } catch { }
+        try { File.Delete(Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs"), FriendlyName + ".lnk")); } catch { }
+        try
+        {
+            string desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            File.Delete(Path.Combine(desk, "Roblox Account Manager.lnk"));
+            File.Delete(Path.Combine(desk, FriendlyName + ".lnk"));
+        }
+        catch { }
+
+        // this exe lives in the folder being removed, so a short-lived cmd finishes the job once we have exited
+        string cmd = deleteData
+            ? "ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + appDir + "\""
+            : "ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + Path.Combine(appDir, "runtime") + "\" & rmdir /s /q \"" + Path.Combine(appDir, "app-browser") + "\" & del /f /q \"" + appDir + "\\*.exe\" \"" + appDir + "\\*.dll\" \"" + appDir + "\\installed.hash\"";
+        try
+        {
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c " + cmd) { UseShellExecute = false, CreateNoWindow = true });
+        }
+        catch { }
+        if (!quiet)
+            MessageBox.Show(FriendlyName + " was removed." + (deleteData ? "" : "\n\nYour saved data was kept in:\n" + Path.Combine(appDir, "data")),
+                "Uninstall " + FriendlyName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        return 0;
     }
 
     // Keep this in a separate method so the JIT does not load ManagerForm
