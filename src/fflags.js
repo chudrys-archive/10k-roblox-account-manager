@@ -114,8 +114,25 @@ function parseGraphicsApi(line) {
   return v === 'd3d10' ? 'd3d10' : v;
 }
 
-function buildFlags({ fastProfile = 'off', customFFlags = '', graphicsApi = 'auto' } = {}) {
-  const flags = { ...(PROFILES[fastProfile] || PROFILES.off), ...(GRAPHICS_APIS[graphicsApi] || {}) };
+const TEXTURE = { lowest: 0, low: 1, medium: 2, high: 3 };
+/**
+ * Pure: the Fine-tune graphics switches (Settings > Performance) as flags. Nothing is written unless "Lighter rendering" is on.
+ * Names are from the public allowlist threads; Roblox ignores any it no longer allows, and the client log shows which were denied.
+ */
+function gfxFlags(g) {
+  const out = {};
+  if (!g || !g.lighter) return out;
+  if (g.msaa && g.msaa !== 'default') out.FIntDebugForceMSAASamples = Number(g.msaa);
+  if (g.texture in TEXTURE) { out.DFFlagTextureQualityOverrideEnabled = 'True'; out.DFIntTextureQualityOverride = TEXTURE[g.texture]; }
+  if (g.graySky) out.FFlagDebugSkyGray = 'True';
+  if (g.noGrass) { out.FIntFRMMinGrassDistance = 0; out.FIntFRMMaxGrassDistance = 0; out.FIntRenderGrassDetailStrands = 0; }
+  if (g.lowestQuality) out.DFIntDebugFRMQualityLevelOverride = 1;
+  if (g.pauseLighting) out.FFlagDebugPauseVoxelizer = 'True';
+  return out;
+}
+
+function buildFlags({ fastProfile = 'off', customFFlags = '', graphicsApi = 'auto', gfx = null } = {}) {
+  const flags = { ...(PROFILES[fastProfile] || PROFILES.off), ...gfxFlags(gfx), ...(GRAPHICS_APIS[graphicsApi] || {}) };
   if (customFFlags) {
     // settings reject invalid JSON on save; a hand-edited file must not break every launch
     try {
@@ -126,4 +143,4 @@ function buildFlags({ fastProfile = 'off', customFFlags = '', graphicsApi = 'aut
   return flags;
 }
 
-module.exports = { GRAPHICS_APIS, parseGraphicsApi, buildFlags, setFramerateCap, applyClientSettings, setScalarProp, setVector2Prop, PROFILES };
+module.exports = { gfxFlags, GRAPHICS_APIS, parseGraphicsApi, buildFlags, setFramerateCap, applyClientSettings, setScalarProp, setVector2Prop, PROFILES };

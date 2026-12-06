@@ -135,10 +135,11 @@ function placeLauncherUrl(t, btid) {
   return 'https://www.roblox.com/Game/PlaceLauncher.ashx?' + q.toString();
 }
 
-function launchUri(ticket, plUrl, btid) {
+function launchUri(ticket, plUrl, btid, extra = '') {
+  const words = String(extra || '').split(/\s+/).filter(Boolean);
   return ['roblox-player:1', 'launchmode:play', `gameinfo:${ticket}`, `launchtime:${Date.now()}`,
     `placelauncherurl:${encodeURIComponent(plUrl)}`, `browsertrackerid:${btid}`,
-    'robloxLocale:en_us', 'gameLocale:en_us', 'channel:', 'LaunchExp:InApp'].join('+');
+    'robloxLocale:en_us', 'gameLocale:en_us', 'channel:', 'LaunchExp:InApp', ...words].join('+');
 }
 
 // ---------------- Roblox install detection ----------------
@@ -356,6 +357,7 @@ class Launcher extends EventEmitter {
     this.holds = new Map();  // accountId -> time until keep-alive may not relaunch (set by a cancel)
     this.queued = [];           // accountIds waiting
     this.tombstones = new Map(); // pid -> time we killed it (never re-adopt a dying process)
+    this.runStart = new Map();   // accountId -> when its current run began (Close clients after); rejoins and restarts keep the run
     this.trimmedAt = new Map();  // pid -> time of that client's last memory trim (trims are spread out, one client at a time)
     this.multiStatus = null;
     this.lastSync = 0;
@@ -460,8 +462,10 @@ class Launcher extends EventEmitter {
    * comes to the front, or a cap that is switched off, is released again. Only changes are sent to the helper.
    */
   async applyCpuCaps() {
-    const cap = Number(this.settings.get('cpuCapPct')) || 0;
     const insts = [...this.instances.values()];
+    let cap = Number(this.settings.get('cpuCapPct')) || 0;
+    // Fair CPU cap: the clients share 90% of the PC, so each one's cap shrinks as more run (never above the cap set, never under 2%)
+    if (this.settings.get('cpuFair') && insts.length) cap = Math.max(2, Math.min(cap || 90, Math.floor(90 / insts.length)));
     if (!cap && !insts.some((i) => i.capApplied)) return;
     let front = 0;
     if (cap && this.settings.get('cpuCapSpareFront') !== false) {
@@ -621,6 +625,7 @@ class Launcher extends EventEmitter {
           if (p.title !== want) this.helper.call('settitle', { hwnd: p.hwnd, title: want }).catch(() => {});
         }
       }
+      await this.recoveryRules().catch((e) => log.debug('recovery rules: ' + e.message));
       // Small client windows: Roblox starts at its own minimum (800x600). Every few seconds each client that is not minimized, parked
       // or maximized is brought to the size set in Settings, which can be far below that minimum (see Invoke-Resize).
       // An account can override the size (accounts.perf); clients are grouped by the size they should have.
@@ -724,6 +729,7 @@ class Launcher extends EventEmitter {
       fastProfile: this.settings.get('fastProfile'),
       graphicsApi: this.settings.get('graphicsApi'),
       customFFlags: this.settings.get('customFFlags'),
+      gfx: this.settings.get('gfx'),
     });
     // remove flags we wrote before but which are no longer configured
     const managedFile = path.join(DATA, 'fflags-managed.json');
@@ -810,6 +816,7 @@ class Launcher extends EventEmitter {
 
   launch(accountId, target, reason = 'manual', opts = {}) {
     if (this.pending.has(accountId)) return this.pending.get(accountId);
+    if (['manual', 'rejoin', 'api'].includes(reason) && !this.byAccount(accountId).length) this.runStart.set(accountId, Date.now());
     if (['manual', 'rejoin', 'restart', 'hop'].includes(reason)) this.holds.delete(accountId); // only a person asking lifts a stop/cancel hold
     const job = { accountId, cancelled: false, started: false };
     this.jobs.set(accountId, job);
@@ -917,7 +924,7 @@ class Launcher extends EventEmitter {
     stillWanted();
     if (this.settings.get('dryRun') === true) {
       // Dry run: report what a real launch would do, start nothing, touch no files.
-      const flags = buildFlags({ fastProfile: this.settings.get('fastProfile'), graphicsApi: this.settings.get('graphicsApi'), customFFlags: this.settings.get('customFFlags') });
+      const flags = buildFlags({ fastProfile: this.settings.get('fastProfile'), graphicsApi: this.settings.get('graphicsApi'), customFFlags: this.settings.get('customFFlags'), gfx: this.settings.get('gfx') });
       log.info(`dry run: would launch ${name} -> ${target && (target.label || target.type) || 'last game'} (${reason}); flags ${JSON.stringify(flags)}; ${acc.status === 'valid' ? 'cookie valid' : 'cookie status ' + acc.status}; no process started`);
       return { dryRun: true, pid: null };
     }
@@ -997,7 +1004,7 @@ class Launcher extends EventEmitter {
     }
     stillWanted();
     const btid = `${Date.now()}${crypto.randomInt(100, 999)}`;
-    const uri = launchUri(ticket, placeLauncherUrl(target, btid), btid);
+    const uri = launchUri(ticket, placeLauncherUrl(target, btid), btid, this.settings.get('launchArgs'));
     this.btids.set(btid, { accountId, at: Date.now(), target });
     this.persist();
 
@@ -1141,19 +1148,73 @@ class Launcher extends EventEmitter {
     }
   }
 
+  /**
+   * Per-client rules from Settings that need no keep-alive: Minimize on launch, Restart on high memory, Restart clients every
+   * (accounts that keep-alive does not cover; keep-alive restarts its own) and Close clients after. One action per sync.
+   */
+  async recoveryRules() {
+    const now = Date.now();
+    const minimize = !!this.settings.get('minimizeOnLaunch');
+    const memMax = Number(this.settings.get('restartAboveMB')) || 0;
+    const closeAfter = Number(this.settings.get('closeAfterMin')) || 0;
+    const every = Number((this.settings.get('watchdog') || {}).restartEveryMin) || 0;
+    const keepMain = this.settings.get('closeAllKeepsMain') !== false;
+    for (const inst of this.instances.values()) {
+      const acc = this.accounts.get(inst.accountId);
+      if (!acc) continue;
+      const ls = inst.logState;
+      if (minimize && !inst.autoMinimized && inst.hwnd && ls && ls.inGame) {
+        inst.autoMinimized = true;
+        if (!inst.minimized) this.helper.call('show', { hwnd: inst.hwnd, mode: 7 }).catch(() => {}); // 7 = minimize without activating
+      }
+      if (this.pending.has(acc.id)) continue;
+      const mainSpared = acc.main && keepMain;
+      if (closeAfter && !mainSpared && now - (this.runStart.get(acc.id) || inst.startedAt) > closeAfter * 60000) {
+        log.info(`${acc.username}: run lasted ${closeAfter} min, closing it`);
+        if (acc.keepAlive && acc.keepAlive.enabled) { acc.keepAlive.enabled = false; this.accounts.save(); }
+        this.runStart.delete(acc.id);
+        this.kill([inst.pid], 'run time reached').catch((e) => log.warn(`${acc.username}: close failed: ${e.message}`));
+        return;
+      }
+      if (memMax && !mainSpared && inst.privMB > memMax && now - inst.startedAt > 120000) {
+        log.warn(`${acc.username}: ${Math.round(inst.privMB)} MB is over ${memMax} MB, restarting`);
+        this.restart(acc.id).catch((e) => log.warn(`${acc.username}: memory restart failed: ${e.message}`));
+        return;
+      }
+      if (every && !mainSpared && !(acc.keepAlive && acc.keepAlive.enabled) && now - inst.startedAt > every * 60000) {
+        log.info(`${acc.username}: scheduled restart`);
+        this.restart(acc.id).catch((e) => log.warn(`${acc.username}: scheduled restart failed: ${e.message}`));
+        return;
+      }
+    }
+  }
+
+  /** Spread clients over CPU cores: each client gets its own pair of cores, round robin by launch order. 0 = leave alone. */
+  affinityFor(inst) {
+    if (!this.settings.get('spreadCores') || CORES < 4 || CORES > 52) return 0;
+    const order = [...this.instances.values()].sort((a, b) => a.startedAt - b.startedAt).indexOf(inst);
+    const pairs = Math.floor(CORES / 2);
+    const k = (Math.max(0, order) % pairs) * 2;
+    return 2 ** k + 2 ** (k + 1);
+  }
+
   /** Apply CPU priority to a client (memory trim is periodic, see sync()). */
   tuneInstance(inst) {
     const pr = this.settings.get('clientPriority');
     const nt = !!this.settings.get('noPowerThrottle');
     const ws = Number(this.settings.get('workingSetCapMB')) || 0;
-    if (!pr && !nt && !ws && !inst.wsCapped) return;
-    const key = pr + ':' + nt + ':' + ws;
+    const aff = this.affinityFor(inst);
+    if (!pr && !nt && !ws && !inst.wsCapped && !aff) return;
+    const key = pr + ':' + nt + ':' + ws + ':' + aff;
     // the client resets its own working-set limit while it loads (measured: a cap set at launch was gone minutes later), so a ceiling is set again every 20 seconds
     const now = Date.now();
     if (inst.tunedPriority === key && !(ws > 0 && now - (inst.wsAt || 0) > 20000)) return;
     inst.tunedPriority = key;
     if (ws > 0) inst.wsAt = now;
     const call = { pids: [inst.pid], priority: pr, noThrottle: nt };
+    if (aff) call.affinity = aff;
+    else if (inst.affSet) call.affinity = CORES >= 63 ? 0 : 2 ** CORES - 1; // spreading switched off: give the client every core again
+    inst.affSet = !!aff;
     if (ws || inst.wsCapped) { call.wsMaxMB = ws; inst.wsCapped = ws > 0; }
     this.helper.call('tune', call).catch(() => {});
   }
@@ -1230,7 +1291,9 @@ class Launcher extends EventEmitter {
     for (const p of procs) if (p.btid && tags.has(p.btid) && !pids.includes(p.pid)) pids.push(p.pid);
     const startOf = new Map(procs.map((p) => [p.pid, p.start || null]));
     for (const pid of pids) this.tombstones.set(pid, { at: Date.now(), start: startOf.get(pid) ?? null });
-    const n = await this.helper.call('kill', { pids });
+    // manual closes get the close grace (Settings > Launching > Stopping); replacing or restarting a client ends it at once
+    const graceMs = ['manual', 'close all', 'run time reached'].includes(why) ? (Number(this.settings.get('closeGraceSec')) || 0) * 1000 : 0;
+    const n = await this.helper.call('kill', { pids, graceMs }, graceMs + 20000);
     // Forget only the processes that are really gone. A failed kill must not hide a live client.
     let alive = new Set();
     for (let i = 0; i < 8; i++) {

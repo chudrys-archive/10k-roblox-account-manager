@@ -241,7 +241,7 @@ class Server {
       antiAfk: antiAfk.publicView(),
       preflight: locked ? [] : this.preflightCached(),
       runs: locked || !this.ctx.runlog ? null : { ...this.ctx.runlog.stats24h(), build: this.ctx.runlog.buildInfo([...this.ctx.launcher.instances.values()].map((i) => i.logState && i.logState.robloxVersion)) },
-      presets: { list: PRESETS.map((p) => ({ id: p.id, name: p.name, blurb: p.blurb, changes: diffPreset(settings.get(), p.id) })), current: matchPreset(settings.get()) },
+      presets: { list: PRESETS.map((p) => ({ id: p.id, name: p.name, blurb: p.blurb, perClientMB: p.perClientMB, highlights: p.highlights, recommended: !!p.recommended, changes: diffPreset(settings.get(), p.id) })), current: matchPreset(settings.get()) },
       lastErrors: locked || !this.ctx.history ? {} : Object.fromEntries(accounts.list.map((a) => [a.id, this.ctx.history.lastOf(a.id, ['disconnect', 'verify'])]).filter(([, e]) => e)),
       lastEvents: locked || !this.ctx.history ? {} : Object.fromEntries(accounts.list.map((a) => [a.id, this.ctx.history.last(a.id)]).filter(([, e]) => e)),
       captchaGuard: guard ? guard.publicView() : { paused: false },
@@ -252,6 +252,9 @@ class Server {
         : this.robloxInfo || (this.robloxInfo = detectRoblox(settings.get('robloxPath'))),
       browserFound: !!findBrowser(settings.get('browserPath')),
       update: this.ctx.updates ? this.ctx.updates.publicView() : null,
+      shutdownAt: require('./housekeeping').shutdownState(),
+      pc: { cores: require('os').cpus().length, ramGB: Math.round(require('os').totalmem() / 1073741824), freeGB: Math.round(require('os').freemem() / 1073741824), cpu: ((require('os').cpus()[0] || {}).model || '').replace(/\s+/g, ' ').trim() },
+      dataDir: DATA,
       tray: this.ctx.tray ? this.ctx.tray.publicView() : null,
       executor: this.ctx.executor ? this.ctx.executor.publicView() : null,
       apiUrl: `http://127.0.0.1:${this.port}/api/`,
@@ -679,6 +682,13 @@ class Server {
       this.pushState();
     });
 
+    // Auto-rejoin / Auto-restart (Settings > Launching > Recovery) cover every client launched while they are on: the account is
+    // kept alive into the target it was launched with, until it is stopped by hand.
+    const recoverFor = (id, target) => {
+      const w = c.settings.get('watchdog');
+      if (!target || !(w.rejoin || w.restartOnCrash) || isLocked()) return;
+      c.accounts.update(id, { keepAlive: { enabled: true, target } });
+    };
     this.route('POST', '/ui/launch', async ({ body }) => {
       const list = ids(body);
       if (!list.length) throw new HttpError(400, 'select at least one account');
@@ -686,10 +696,12 @@ class Server {
         // "Rejoin": every account goes back to where it last was
         const missing = list.filter((id) => !c.launcher.currentTarget(c.accounts.get(id)));
         if (missing.length) throw new HttpError(400, `No target entered and no previous game for: ${missing.map((id) => c.accounts.get(id).username).join(', ')}`);
+        for (const id of list) recoverFor(id, c.launcher.currentTarget(c.accounts.get(id)));
         report('Rejoin', list.map((id) => wrap(id, c.launcher.launch(id, c.launcher.currentTarget(c.accounts.get(id)), 'rejoin'))));
         return { queued: list.length, target: { label: 'each account\'s last game' } };
       }
       const target = body.target || await resolveTarget(body.input, { jobId: body.jobId, session: c.accounts.anySession(list[0]) });
+      for (const id of list) recoverFor(id, target);
       c.launcher.launchMany(list, target, { sameServer: !!body.sameServer }).then((results) => {
         const bad = results.filter((r) => !r.ok && !r.cancelled);
         if (bad.length) {
@@ -753,6 +765,29 @@ class Server {
       return { user: { id: u.id, name: u.name, displayName: u.displayName }, presence: p || null };
     });
 
+    // Settings rows that do something right away
+    const hk = require('./housekeeping');
+    this.route('POST', '/ui/folder', ({ body }) => ({ path: hk.openFolder(body && body.which) }), { allowLocked: true });
+    this.route('POST', '/ui/roblox-logs/clean', () => hk.cleanRobloxLogs());
+    this.route('POST', '/ui/shutdown', ({ body }) => { const r = hk.scheduleShutdown(body && body.minutes); this.pushState(); return r; });
+    // Share your setup: only performance settings travel (no accounts, passwords, launch arguments or hotkeys)
+    const SHARE_KEYS = ['fpsCap', 'graphicsLevel', 'gfx', 'graphicsApi', 'fastProfile', 'customFFlags', 'minimizeOnLaunch', 'windowWidth', 'windowHeight', 'muteMode',
+      'cpuCapPct', 'cpuCapSpareFront', 'cpuFair', 'spreadCores', 'trimMemoryMin', 'trimWhenFreeBelowPct', 'workingSetCapMB', 'restartAboveMB', 'bandwidthKbps', 'clientPriority', 'noPowerThrottle', 'minimizedAction'];
+    this.route('POST', '/ui/share/export', () => {
+      const v = {}; for (const k of SHARE_KEYS) v[k] = c.settings.get(k);
+      return { code: 'IRAMS1:' + Buffer.from(JSON.stringify(v), 'utf8').toString('base64') };
+    });
+    this.route('POST', '/ui/share/import', ({ body }) => {
+      const m = /^IRAMS1:([A-Za-z0-9+/=\s]+)$/.exec(String((body && body.code) || '').trim());
+      if (!m) throw new HttpError(400, 'That is not a share code from this app');
+      let v; try { v = JSON.parse(Buffer.from(m[1].replace(/\s/g, ''), 'base64').toString('utf8')); } catch { throw new HttpError(400, 'The share code is damaged'); }
+      const patch = {}; for (const k of SHARE_KEYS) if (v && k in v) patch[k] = v[k];
+      if (!Object.keys(patch).length) throw new HttpError(400, 'The share code holds no settings');
+      try { c.settings.update(patch); } catch (e) { throw new HttpError(400, e.message); }
+      this.pushState();
+      return { applied: Object.keys(patch).length };
+    });
+    this.route('POST', '/ui/update/check', async () => { const r = await c.updates.check(true); this.pushState(); return r; }, { allowLocked: true });
     // settings
     this.route('POST', '/ui/settings', ({ body }) => {
       const patch = { ...body };

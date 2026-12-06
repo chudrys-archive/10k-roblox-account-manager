@@ -43,10 +43,24 @@ const DEFAULTS = {
   windowWidth: 320,            // with windowHeight: client window size in pixels, far below Roblox's own 800x600 minimum (the manager shrinks it); 0 = leave alone
   windowHeight: 240,
   customFFlags: '',            // raw JSON merged into ClientAppSettings.json (empty = safe)
+  // Fine-tune graphics (Settings > Performance). Each one is an allow-listed flag written on the next launch: see src/fflags.js
+  gfx: { lighter: false, msaa: 'default', texture: 'default', graySky: false, noGrass: false, lowestQuality: false, pauseLighting: false },
+  minimizeOnLaunch: false,     // each client is minimized once it reaches a game, without taking focus
+  launchArgs: '',              // extra words added to each roblox-player: launch link
+  mainOutOfSelectAll: true,    // Select all on Play leaves the Main account out
+  cpuFair: false,              // the CPU cap shrinks as more clients run (90% of the PC shared between them)
+  spreadCores: false,          // each client is pinned to its own pair of CPU cores, round robin
+  restartAboveMB: 0,           // 0 = off; else a client whose private memory passes this is restarted into the same game
+  closeAfterMin: 0,            // 0 = off; else each client is closed once its run has lasted this long
+  closeGraceSec: 5,            // how long a client gets to close by itself before it is ended
+  bandwidthKbps: 0,            // 0 = off; else a Windows QoS policy limits RobloxPlayerBeta.exe to this rate
+  cleanRobloxLogs: false,      // delete Roblox's own log files older than a day, once an hour
+  clearClipboardSec: 30,       // 0 = never; the clipboard is cleared this long after copying a cookie
+  checkUpdates: true,          // ask GitHub for a newer release now and then (it only tells, never installs)
 
   // keep-alive watchdog
   watchdog: {
-    enabled: true,
+    enabled: false,            // derived: on while Auto-rejoin or Auto-restart is on
     startOnEnable: false,      // false: keep-alive only relaunches a client that was open and then closed; true: it also starts accounts that are not running
     resumeAfterRestart: true,  // after a PC restart or a manager crash, keep-alive accounts that were running are launched again, one at a time (never ones you closed yourself)
     tickSec: 5,
@@ -63,6 +77,8 @@ const DEFAULTS = {
     maxRelaunchesPerHour: 6,
     fallbackToPublic: true,    // if a specific JobId keeps failing, join any server instead
     restartEveryMin: 0,        // 0 = never; otherwise scheduled restart of keep-alive clients
+    rejoin: false,             // Auto-rejoin: relaunch a client Roblox disconnected into the same target
+    restartOnCrash: false,     // Auto-restart after a crash: relaunch a client that crashed or hung
     breakerDisconnects: 3,     // this many kicks/disconnects inside breakerWindowMin turn keep-alive off for that account (0 = off)
     breakerWindowMin: 60,
   },
@@ -111,7 +127,7 @@ const DEFAULTS = {
   startWithWindows: false,
 
   // Tray icon (open, close all, quit) and optional global hotkeys such as 'Ctrl+Alt+M'. Blank hotkey = none.
-  tray: { enabled: true, hotkeyOpen: '', hotkeyCloseAll: '' },
+  tray: { enabled: true, closeToTray: false, hotkeyOpen: '', hotkeyCloseAll: '', hotkeyTile: '', hotkeyMinimizeAll: '' },
 
   browserPath: '',             // blank = Edge, then Chrome
 
@@ -161,6 +177,11 @@ class Settings extends EventEmitter {
       w.relaunchDelaySec = up(w.relaunchDelaySec, 60);
       w.maxRelaunchesPerHour = Math.min(Number(w.maxRelaunchesPerHour) || 6, 6);
       w.breakerDisconnects = Math.min(Number(w.breakerDisconnects) || 3, 3);
+    }
+    { // a file from before Auto-rejoin and Auto-restart were split out: a watchdog that was on means both
+      const sw = saved.watchdog || {};
+      if (sw.enabled === true && sw.rejoin === undefined && sw.restartOnCrash === undefined) Object.assign(this.data.watchdog, { rejoin: true, restartOnCrash: true });
+      this.data.watchdog.enabled = !!(this.data.watchdog.rejoin || this.data.watchdog.restartOnCrash);
     }
     lockSettings(this.data);
     if (Object.keys(saved).length && from < SETTINGS_VERSION) {
@@ -240,9 +261,10 @@ class Settings extends EventEmitter {
       const { parseHotkey, hotkeyConflict } = require('./hotkey');
       const t = next.tray || {};
       const open = parseHotkey(t.hotkeyOpen); const closeAll = parseHotkey(t.hotkeyCloseAll);
-      const conflict = hotkeyConflict(open, closeAll);
-      if (conflict) throw new Error(conflict);
-      next.tray = { enabled: !!t.enabled, hotkeyOpen: open ? open.label : '', hotkeyCloseAll: closeAll ? closeAll.label : '' };
+      const tile = parseHotkey(t.hotkeyTile); const minAll = parseHotkey(t.hotkeyMinimizeAll);
+      const hk = [open, closeAll, tile, minAll];
+      for (let i = 0; i < hk.length; i++) for (let j = i + 1; j < hk.length; j++) { const conflict = hotkeyConflict(hk[i], hk[j]); if (conflict) throw new Error(conflict); }
+      next.tray = { enabled: !!t.enabled, closeToTray: !!t.closeToTray, hotkeyOpen: open ? open.label : '', hotkeyCloseAll: closeAll ? closeAll.label : '', hotkeyTile: tile ? tile.label : '', hotkeyMinimizeAll: minAll ? minAll.label : '' };
     }
     { const sc = require('./schedule').normalize(next.schedule); next.schedule = { ...sc, days: sc.days.map((d) => (d === 0 ? 7 : d)).join('') }; }
     if (!['leave', 'park'].includes(next.minimizedAction)) next.minimizedAction = 'leave';
@@ -264,6 +286,34 @@ class Settings extends EventEmitter {
       name: String(f.name || '').slice(0, 80), input: String(f.input || '').slice(0, 500),
       jobId: String(f.jobId || '').slice(0, 40), icon: /^https:\/\/[a-z0-9.-]+\.rbxcdn\.com\//i.test(f.icon || '') ? f.icon : '',
     })).filter((f) => f.input);
+    {
+      const gx = next.gfx || {};
+      next.gfx = {
+        lighter: !!gx.lighter, graySky: !!gx.graySky, noGrass: !!gx.noGrass, lowestQuality: !!gx.lowestQuality, pauseLighting: !!gx.pauseLighting,
+        msaa: ['default', '1', '2', '4', '8'].includes(String(gx.msaa)) ? String(gx.msaa) : 'default',
+        texture: ['default', 'lowest', 'low', 'medium', 'high'].includes(gx.texture) ? gx.texture : 'default',
+      };
+    }
+    next.minimizeOnLaunch = !!next.minimizeOnLaunch;
+    next.mainOutOfSelectAll = next.mainOutOfSelectAll !== false;
+    next.cpuFair = !!next.cpuFair;
+    next.spreadCores = !!next.spreadCores;
+    next.cleanRobloxLogs = !!next.cleanRobloxLogs;
+    next.launchArgs = String(next.launchArgs || '').replace(/[\r\n"]/g, ' ').trim().slice(0, 300);
+    next.restartAboveMB = next.restartAboveMB ? num(next.restartAboveMB, 0, 300, 16384) : 0;
+    next.closeAfterMin = next.closeAfterMin ? num(next.closeAfterMin, 0, 1, 10080) : 0;
+    next.closeGraceSec = num(next.closeGraceSec, 5, 0, 60);
+    next.bandwidthKbps = next.bandwidthKbps ? num(next.bandwidthKbps, 0, 64, 1000000) : 0;
+    next.clearClipboardSec = num(next.clearClipboardSec, 30, 0, 600);
+    next.checkUpdates = next.checkUpdates !== false;
+    // Auto-rejoin and Auto-restart are the two switches people see; the watchdog runs while either is on. A patch that only turns
+    // the watchdog itself on (older API callers, old settings files) means both, which is what it did before they were split.
+    const wp = (patch && patch.watchdog) || {};
+    if (wp.enabled === true && wp.rejoin === undefined && wp.restartOnCrash === undefined && !w.rejoin && !w.restartOnCrash) { w.rejoin = true; w.restartOnCrash = true; }
+    if (wp.enabled === false && wp.rejoin === undefined && wp.restartOnCrash === undefined) { w.rejoin = false; w.restartOnCrash = false; }
+    w.rejoin = !!w.rejoin;
+    w.restartOnCrash = !!w.restartOnCrash;
+    w.enabled = w.rejoin || w.restartOnCrash;
     if (next.customFFlags) {
       try { JSON.parse(next.customFFlags); } catch { throw new Error('Custom FFlags must be valid JSON'); }
     }

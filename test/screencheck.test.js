@@ -11,6 +11,7 @@ const EventEmitter = require('events');
 const { ScreenCheck, fpDistance, readDialog, trackFrame } = require('../src/screencheck');
 const { Watchdog } = require('../src/watchdog');
 const { DEFAULTS } = require('../src/settings');
+Object.assign(DEFAULTS.watchdog, { enabled: true, rejoin: true, restartOnCrash: true }); // the keep-alive tests run with recovery on (it is off by default since 9.0)
 
 const flat = (v) => v.toString(16).padStart(2, '0').repeat(144);
 
@@ -37,7 +38,7 @@ test('the frozen timer restarts whenever the picture changes', () => {
 });
 
 function build({ results, wcfg = {} }) {
-  const w = { ...DEFAULTS.watchdog, screenCheckSec: 60, frozenMin: 20, graceSec: 150, ...wcfg };
+  const w = { ...DEFAULTS.watchdog, enabled: true, rejoin: true, restartOnCrash: true, screenCheckSec: 60, frozenMin: 20, graceSec: 150, ...wcfg };
   const settings = { get: (k) => (k === 'watchdog' ? w : k ? DEFAULTS[k] : DEFAULTS) };
   const acc = { id: 'a1', userId: 1, username: 'alt1', status: 'valid', keepAlive: { enabled: true, target: { type: 'game', placeId: 5 } } };
   const accounts = { loaded: true, list: [acc], get: () => acc, session: () => ({}), save() {} };

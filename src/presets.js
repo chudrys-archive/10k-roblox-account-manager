@@ -6,8 +6,8 @@
  */
 const PRESETS = [
   {
-    id: 'barely', name: 'Barely run (most clients per PC)',
-    blurb: 'The only preset. Every client is held to 7% of the whole PC by a hard CPU cap (measured: a client wants about 5.5% in steady state, and 3% starved the network so clients never joined), with the smallest window, lowest graphics, 10 FPS, below-normal priority, a memory trim every 10 minutes, a 500 MB working-set ceiling per client and minimized windows parked off-screen. Keep-alive and the watchdog stay off, nothing relaunches, and the executor is not relaunched. Uncalibrated: raise the CPU cap or the working-set ceiling if clients lag or disconnect.',
+    id: 'barely', name: 'Max alts', perClientMB: 650, highlights: ['10 FPS', 'Lowest graphics', 'Start clients tiny', 'CPU cap 7%'],
+    blurb: 'Most clients, least detail.',
     settings: {
       fpsCap: 10,
       multiInstance: true,
@@ -35,9 +35,6 @@ const PRESETS = [
       cpuCapSpareFront: false,
       closeAllKeepsMain: true,
       minimizedAction: 'park',
-      'watchdog.enabled': false,
-      'watchdog.startOnEnable': false,
-      'watchdog.resumeAfterRestart': false,
       'captchaGuard.enabled': true,
       'captchaGuard.pauseAll': true,
       'antiAfk.enabled': false,
@@ -50,6 +47,22 @@ const PRESETS = [
       'executor.asAdmin': false,
       'executor.openBeforeClients': true,
       'executor.afterLaunch.rerunOnRestart': true,
+    },
+  },
+  {
+    id: 'balanced', name: 'Balanced', perClientMB: 1000, highlights: ['30 FPS', 'Lowest graphics', 'Stay on screen', 'Trim memory'],
+    blurb: 'A good start for most PCs.',
+    settings: {
+      fpsCap: 30, graphicsLevel: 1, fastProfile: 'low', windowWidth: 0, windowHeight: 0, cpuCapPct: 0, cpuFair: false, workingSetCapMB: 0,
+      trimMemoryMin: 15, trimWhenFreeBelowPct: 50, clientPriority: 'BelowNormal', minimizedAction: 'leave', 'gfx.lighter': false,
+    },
+  },
+  {
+    id: 'defaults', name: 'Roblox defaults', perClientMB: 1600, recommended: true, highlights: ['No FPS cap', 'Your own graphics', 'Stay on screen'],
+    blurb: 'Leaves Roblox as it is.',
+    settings: {
+      fpsCap: 0, graphicsLevel: 0, fastProfile: 'off', windowWidth: 0, windowHeight: 0, cpuCapPct: 0, cpuFair: false, workingSetCapMB: 0, trimMemoryMin: 0,
+      clientPriority: 'Normal', minimizedAction: 'leave', customFFlags: '', 'gfx.lighter': false, noPowerThrottle: false,
     },
   },
 ];

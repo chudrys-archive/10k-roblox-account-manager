@@ -10,6 +10,7 @@ const assert = require('node:assert');
 const EventEmitter = require('events');
 const { Watchdog } = require('../src/watchdog');
 const { DEFAULTS } = require('../src/settings');
+Object.assign(DEFAULTS.watchdog, { enabled: true, rejoin: true, restartOnCrash: true }); // the keep-alive tests run with recovery on (it is off by default since 9.0)
 
 function setup(held) {
   const settings = { get: (k) => (k ? DEFAULTS[k] : DEFAULTS) };

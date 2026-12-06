@@ -237,7 +237,7 @@ function showTab(name) {
   if (name === 'home' && S && !S.locked) renderHome();
   if (name === 'play' && S && !S.locked) renderPlay();
   if (name === 'logs') { errCount = 0; renderNav(); renderLogs(); }
-  if (name === 'settings') { renderSettings(true); refreshBackups().catch(() => {}); }
+  if (name === 'settings') { renderSettings(true); refreshBackups().catch(() => {}); if (asPerf) $('#tab-settings').scrollTop = 0; }
   if (name === 'experiments') { renderExperiments(); const ap = $('#audit-path'); if (ap && !ap.value && S && S.settings.executor) ap.value = S.settings.executor.scriptsPath || ''; }
   placeNavInd();
 }
@@ -325,7 +325,7 @@ function render() {
   renderGuard();
   renderHome();
   renderPlay();
-  if (!settingsDirty && $('#tab-settings').classList.contains('active')) renderSettings();
+  if ($('#tab-settings').classList.contains('active')) renderSettings();
 }
 
 // captcha guard banner: shown while a captcha has paused all automatic activity
@@ -865,7 +865,9 @@ const ACT = {
     if (pw === null) return;
     const r = await call(`/ui/accounts/${id}/reveal`, { password: pw });
     await navigator.clipboard.writeText(r.cookie);
-    toast('ok', 'Cookie copied to clipboard');
+    const clr = Number(S.settings.clearClipboardSec) || 0;
+    toast('ok', clr ? `Cookie copied. The clipboard is cleared in ${clr} s` : 'Cookie copied to clipboard');
+    if (clr) setTimeout(async () => { try { if ((await navigator.clipboard.readText()) === r.cookie) await navigator.clipboard.writeText(''); } catch { navigator.clipboard.writeText('').catch(() => {}); } }, clr * 1000);
   },
 };
 
@@ -1637,6 +1639,7 @@ const SET_AREAS = [
 ];
 const areaOf = (title) => (SET_AREAS.find((a) => a[2].includes(title)) || ['More'])[0];
 function applySettingsFilter() {
+  return; // 9.0: settings.js owns the settings page
   const form = $('#settings-form');
   const q = (($('#settings-search') || {}).value || '').trim().toLowerCase();
   let shown = 0;
@@ -1661,6 +1664,7 @@ function applySettingsFilter() {
   } else if (nr) nr.remove();
 }
 function decorateSettings() {
+  return; // 9.0: settings.js owns the settings page
   const heads = $$('#settings-form .settings-grid > .card > h3');
   if (!heads.length) return;
   const keys = heads.map(secKey);
@@ -1676,7 +1680,6 @@ function decorateSettings() {
   form.prepend(nav);
   applySettingsFilter();
 }
-$('#settings-search').addEventListener('input', applySettingsFilter);
 $('#settings-form').addEventListener('click', (e) => {
   const b = e.target.closest('.set-nav [data-sec]');
   if (!b) return;
@@ -1738,7 +1741,8 @@ function applyLook() {
   const de = document.documentElement;
   const acc = look.get('accent', '');
   if (acc) de.setAttribute('data-accent', acc); else de.removeAttribute('data-accent');
-  if (look.get('motion', 'on') === 'off') de.setAttribute('data-motion', 'off'); else de.removeAttribute('data-motion');
+  const mo = look.get('motion', 'on');
+  if (mo === 'off' || mo === 'reduced') de.setAttribute('data-motion', mo); else de.removeAttribute('data-motion');
   de.setAttribute('data-nav', 'left');
   de.setAttribute('data-navsize', 'full');
   de.setAttribute('data-corners', look.get('corners', 'default'));
@@ -1988,15 +1992,16 @@ function renderLogs() {
 // ============================================================ keyboard
 function openShortcuts() {
   const rows = [
-    ['Ctrl K', 'Command palette: every action and setting'],
-    ['Alt 1 \u2013 6', 'Go to Clients, Accounts, Servers, Activity, Experiments, Settings'],
-    ['Ctrl F', 'Search accounts'],
-    ['Ctrl A', 'Select every visible account except your Main account'],
-    ['Enter', 'Launch the selected accounts'],
+    ['Ctrl 1 \u2013 7', 'Home, Play, Accounts, Performance, Servers, Monitor, Settings'],
+    ['Ctrl N', 'Add account'],
+    ['Ctrl F', 'Find on this page'],
+    ['Ctrl A', 'Select every shown account (Main stays out if you chose so)'],
+    ['Ctrl R', 'Check the selected sign-ins, or all of them'],
+    ['Ctrl Enter', 'Launch the selected accounts'],
     ['Delete', 'Remove the selected accounts (asks first)'],
+    ['F5', 'Refresh what is shown'],
+    ['Ctrl K', 'Command palette: every action and setting'],
     ['Esc', 'Close a dialog or menu, or clear the selection'],
-    ['Click, Ctrl click, Shift click', 'Select one, add or remove one, select a range'],
-    ['Double click, right click', 'Open account details, open the account menu'],
     ['?', 'This sheet'],
   ];
   openDialog('<h2>Keyboard shortcuts</h2><div class="kbd-list">' + rows.map(([k, t]) => '<div class="kbd-row"><span class="kbd">' + esc(k) + '</span><span>' + esc(t) + '</span></div>').join('') + '</div><div class="foot"><button class="btn primary" data-close>Close</button></div>');
@@ -2004,7 +2009,24 @@ function openShortcuts() {
 document.addEventListener('keydown', (e) => {
   const typing = e.target.matches('input, textarea, select, button, a, [contenteditable]');
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('#palette')) closePalette(); else if (S && !S.locked && !$('#dialog')) openPalette(); return; }
-  if (e.altKey && !e.ctrlKey && /^[1-7]$/.test(e.key) && !$('#palette') && !$('#dialog')) { e.preventDefault(); showTab(PAGES[Number(e.key) - 1][0]); return; }
+  const mod = e.ctrlKey || e.metaKey;
+  if (((e.altKey && !e.ctrlKey) || (mod && !e.altKey && !e.shiftKey)) && /^[1-7]$/.test(e.key) && !$('#palette') && !$('#dialog')) { e.preventDefault(); showTab(PAGES[Number(e.key) - 1][0]); return; }
+  if (e.key === 'F5' || (mod && e.key.toLowerCase() === 'r' && !e.shiftKey)) {
+    // F5 refreshes what is shown; Ctrl+R checks the selected accounts' sign-ins (or all). Neither reloads the window.
+    e.preventDefault();
+    if (!S || S.locked || $('#dialog')) return;
+    if (e.key === 'F5') { call('/ui/state').then((st) => { S = st; render(); toast('ok', 'Refreshed'); }).catch((err) => toast('error', err.message)); return; }
+    const ids = selIds().length ? selIds() : S.accounts.map((a) => a.id);
+    run(async () => { await call('/ui/accounts/validate', { ids }); toast('ok', `Checking ${ids.length} sign-in${ids.length === 1 ? '' : 's'}`); });
+    return;
+  }
+  if (mod && e.key.toLowerCase() === 'n' && !$('#dialog') && S && !S.locked) { e.preventDefault(); $('#btn-add').click(); return; }
+  if (mod && e.key === 'Enter' && !$('#dialog') && S && !S.locked) { e.preventDefault(); if (selIds().length) run(() => ACT.launch(selIds())); else showTab('play'); return; }
+  if (mod && e.key.toLowerCase() === 'f' && !$('#dialog')) {
+    const box = $('#tab-settings').classList.contains('active') ? $('#settings-search') : $('#tab-play').classList.contains('active') ? $('#play-filter') : $('#tab-accounts').classList.contains('active') ? $('#filter') : null;
+    if (box) { e.preventDefault(); box.focus(); box.select(); return; }
+  }
+  if (mod && e.key.toLowerCase() === 'a' && !typing && $('#tab-play').classList.contains('active') && !$('#dialog')) { e.preventDefault(); $('#play-all').click(); return; }
   if (e.key === 'Escape') {
     if ($('#palette')) return closePalette();
     if ($('#menu')) return closeMenu();
@@ -2016,7 +2038,7 @@ document.addEventListener('keydown', (e) => {
   if (!$('#tab-accounts').classList.contains('active') || $('#dialog')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#filter').focus(); return; }
   if (typing) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); visibleAccounts().filter((a) => !a.main).forEach((a) => selected.add(a.id)); selectionChanged(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); visibleAccounts().filter((a) => !(a.main && S.settings.mainOutOfSelectAll !== false)).forEach((a) => selected.add(a.id)); selectionChanged(); }
   else if (e.key === 'Delete' && selected.size) run(() => ACT.del(selIds()));
   else if (e.key === 'Enter' && selected.size) run(() => ACT.launch(selIds()));
 });
@@ -2331,32 +2353,49 @@ function renderHome() {
   const f = S.launcher.fleet || {};
   $('#home-title').textContent = n ? `${n} account${n === 1 ? '' : 's'} playing` : 'Home';
   const where = n ? (insts.find((i) => i.target && i.target.label) || {}).target : null;
-  const ka = S.accounts.filter((a) => a.keepAlive.enabled).length;
-  $('#home-sub').textContent = n
-    ? `${where && where.label ? `In ${where.label}. ` : ''}Keep-alive is ${ka ? `on for ${ka} account${ka === 1 ? '' : 's'}` : 'off'}.`
-    : 'Nothing is running right now.';
-  const mem = insts.reduce((t, i) => t + (i.memMB || 0), 0);
-  const level = f.room == null ? '' : f.room > 2 ? 'ok' : 'warn';
-  setHtml('#home-bar', n ? `<span class="pill ${level}">${f.room == null ? 'Measuring room' : f.room > 2 ? 'Plenty of room' : `Room for ${f.room} more`}</span>
-    <span class="pill">CPU <b>${f.cpuPct != null ? f.cpuPct.toFixed(0) : '–'}%</b></span><span class="pill">Memory <b>${(mem / 1024).toFixed(1)} GB</b></span>
-    <span class="spacer"></span><div class="seg"><button type="button" data-hc="0" class="${homeCompact ? '' : 'on'}">Detailed</button><button type="button" data-hc="1" class="${homeCompact ? 'on' : ''}">Compact</button></div>` : '');
+  const w = S.settings.watchdog || {};
+  const rejoinOn = !!(w.rejoin || w.restartOnCrash);
+  setHtml('#home-sub', n
+    ? `${where && where.label ? `In ${esc(where.label)}. ` : ''}Auto-rejoin is ${rejoinOn ? 'on' : 'off'}. <button type="button" class="linkbtn" data-home-rejoin="${rejoinOn ? 0 : 1}">${rejoinOn ? 'Turn off' : 'Turn on'}</button>`
+    : 'Nothing is running right now.');
+  const cpu = f.cpuPct != null ? Math.max(0, Math.min(100, f.cpuPct)) : null;
+  const afkOn = !!((S.antiAfk && S.antiAfk.enabled) || (S.settings.antiAfk && S.settings.antiAfk.enabled));
+  setHtml('#home-bar', `<div class="hbar">
+      <span class="hb-cpu ${cpu != null && cpu > 85 ? 'warn' : ''}"><i class="dot ${cpu == null ? '' : cpu > 85 ? 'warn' : 'ok'}"></i>CPU<span class="meter"><span style="width:${cpu ?? 0}%"></span></span><b>${cpu == null ? '\u2013' : cpu.toFixed(0) + '%'}</b></span>
+      <span class="hb-sep"></span>
+      <label class="hb-afk">Anti-AFK <span class="tg"><input type="checkbox" data-home-afk ${afkOn ? 'checked' : ''}><i></i></span></label>
+      <span class="hb-sep"></span>
+      <div class="pills" data-c="home.view"><button type="button" data-hc="0" data-v="0" class="${homeCompact ? '' : 'on'}">Detailed</button><button type="button" data-hc="1" data-v="1" class="${homeCompact ? 'on' : ''}">Compact</button><i class="pill-ind"></i></div>
+    </div>`);
+  requestAnimationFrame(() => { const p = $('#home-bar .pills'); if (p && typeof placePill === 'function') placePill(p); });
   $('#home-empty').classList.toggle('hidden', n > 0);
   $('#home-cards').classList.toggle('compact', homeCompact);
+  const memTotal = (S.pc && S.pc.ramGB ? S.pc.ramGB * 1024 : 16384);
   setHtml('#home-cards', insts.map((i) => {
     const a = accById(i.accountId); if (!a) return '';
     const dis = i.log && i.log.disconnectedAt;
     const tone = dis || i.hung ? 'err' : i.log && !i.log.inGame ? 'warn' : 'ok';
-    const wd = S.watchdog[a.id];
-    return `<div class="hcard" data-id="${esc(a.id)}">
+    const cap = a.perf && Number(a.perf.fpsCap) > 0 ? a.perf.fpsCap : Number(S.settings.fpsCap) > 0 ? S.settings.fpsCap : 0;
+    const mb = i.privMB || i.memMB || 0;
+    const memPct = Math.min(100, (mb / Math.max(1, memTotal / Math.max(4, insts.length))) * 100);
+    const cpuPct = i.cpuPct == null ? 0 : Math.min(100, i.cpuPct * 4);
+    return `<div class="hcard ${tone}" data-id="${esc(a.id)}">
       <div class="hc-top">${avatarOf(a)}<div class="hc-name"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">MAIN</span>' : ''}</b>
-        <span class="muted">${esc((i.target && i.target.label) || 'In game')} · ${fmtDur(Date.now() - i.startedAt)}</span></div><span class="dot ${tone}"></span></div>
-      <div class="hc-tags">${a.keepAlive.enabled ? `<span class="hc-tag">Keep-alive${wd && wd.status && wd.status !== 'running' ? ' · ' + esc(wd.status) : ''}</span>` : ''}${dis ? `<span class="hc-tag err">Disconnected</span>` : ''}${i.hung ? '<span class="hc-tag err">Not responding</span>' : ''}</div>
-      <div class="hc-stats"><span>CPU <b>${i.cpuPct == null ? '–' : i.cpuPct.toFixed(1) + '%'}</b></span><span>Memory <b>${i.memMB ?? '?'} MB</b></span></div>
-      <div class="hc-act"><button class="btn sm" data-hact="focus">${icon('focus')}Show</button><button class="btn sm" data-hact="minimize">${icon('min')}Minimize</button><button class="btn sm ghost danger" data-hact="stop">${icon('stop')}Stop</button></div>
+        <span class="muted">${esc((i.target && i.target.label) || 'In game')} \u00b7 ${fmtDur(Date.now() - i.startedAt)}</span></div><span class="dot ${tone}" title="${tone === 'ok' ? 'In game' : tone === 'warn' ? 'Not in a game' : 'Needs a look'}"></span></div>
+      <div class="hc-tags">${cap ? `<span class="hc-tag">Max ${cap} FPS</span>` : ''}${a.keepAlive.enabled ? '<span class="hc-tag">Auto-rejoin</span>' : ''}${dis ? '<span class="hc-tag err">Disconnected</span>' : ''}${i.hung ? '<span class="hc-tag err">Not responding</span>' : ''}${i.muted ? '<span class="hc-tag">Muted</span>' : ''}</div>
+      <div class="hc-meters"><span>CPU</span><span class="meter"><span style="width:${cpuPct}%"></span></span><b>${i.cpuPct == null ? '\u2013' : i.cpuPct.toFixed(1) + '%'}</b>
+        <span>Memory</span><span class="meter"><span style="width:${memPct}%"></span></span><b>${mb ? Math.round(mb) + ' MB' : '?'}</b></div>
+      <div class="hc-act"><button class="btn sm" data-hact="focus">${icon('eye')}Show</button><button class="btn sm" data-hact="minimize">${icon('min')}Minimize</button><button class="btn sm ghost icon" data-hact="stop" title="Stop this client">${icon('stop')}</button></div>
     </div>`;
   }).join(''));
 }
+$('#tab-home').addEventListener('change', (e) => {
+  if (!e.target.matches('[data-home-afk]')) return;
+  run(() => call('/ui/settings', { antiAfk: { enabled: e.target.checked } }));
+});
 $('#tab-home').addEventListener('click', (e) => {
+  const rj = e.target.closest('[data-home-rejoin]');
+  if (rj) { const on = rj.dataset.homeRejoin === '1'; run(async () => { await call('/ui/settings', { watchdog: { rejoin: on, restartOnCrash: on } }); toast('ok', on ? 'Auto-rejoin and Auto-restart are on for clients you launch from now' : 'Auto-rejoin is off'); }); return; }
   const hc = e.target.closest('[data-hc]');
   if (hc) { homeCompact = hc.dataset.hc === '1'; store.set('homeCompact', homeCompact); renderHome(); return; }
   const b = e.target.closest('[data-hact]');
@@ -2396,7 +2435,7 @@ function renderPlay() {
 $('#play-filter').addEventListener('input', (e) => { playFilter = e.target.value; renderPlay(); });
 $('#play-chips').addEventListener('click', (e) => { const c = e.target.closest('[data-pg]'); if (c) { playGroup = c.dataset.pg; renderPlay(); } });
 $('#play-all').addEventListener('click', () => {
-  const list = playList().filter((a) => !a.main);
+  const list = playList().filter((a) => !(a.main && S.settings.mainOutOfSelectAll !== false));
   const all = list.length && list.every((a) => selected.has(a.id));
   list.forEach((a) => (all ? selected.delete(a.id) : selected.add(a.id)));
   selectionChanged();

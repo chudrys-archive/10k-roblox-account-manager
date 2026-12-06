@@ -40,8 +40,8 @@ test('presets: every preset is a complete, valid settings patch and is recognise
   }
 });
 
-test('presets: only the barely-run preset exists; diff lists only what changes; unknown id and custom values are handled', () => {
-  assert.deepStrictEqual(PRESETS.map((p) => p.id), ['barely']);
+test('presets: Max alts, Balanced and Roblox defaults exist; diff lists only what changes; unknown id and custom values are handled', () => {
+  assert.deepStrictEqual(PRESETS.map((p) => p.id), ['barely', 'balanced', 'defaults']);
   const cur = JSON.parse(JSON.stringify(DEFAULTS));
   const d = diffPreset(cur, 'barely');
   assert.ok(d.length > 0 && d.every((x) => x.from !== x.to));

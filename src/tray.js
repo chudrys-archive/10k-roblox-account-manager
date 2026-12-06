@@ -22,7 +22,7 @@ class Tray extends EventEmitter {
     this.starts = 0;
     this.stopping = false;
     this.wanted = false;
-    this.hotkeys = { open: null, closeAll: null };
+    this.hotkeys = { open: null, closeAll: null, tile: null, minimizeAll: null };
     this.hotkeyStatus = {}; // name -> { label, ok }
     this.error = '';
   }
@@ -31,9 +31,11 @@ class Tray extends EventEmitter {
   apply(cfg = {}) {
     const open = parseHotkey(cfg.hotkeyOpen);
     const closeAll = parseHotkey(cfg.hotkeyCloseAll);
-    const conflict = hotkeyConflict(open, closeAll);
-    if (conflict) throw new Error(conflict);
-    this.hotkeys = { open, closeAll };
+    const tile = parseHotkey(cfg.hotkeyTile);
+    const minimizeAll = parseHotkey(cfg.hotkeyMinimizeAll);
+    const all = [open, closeAll, tile, minimizeAll];
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const conflict = hotkeyConflict(all[i], all[j]); if (conflict) throw new Error(conflict); }
+    this.hotkeys = { open, closeAll, tile, minimizeAll };
     this.hotkeyStatus = {};
     for (const [name, h] of Object.entries(this.hotkeys)) if (h) this.hotkeyStatus[name] = { label: h.label, ok: null };
     this.wanted = !!cfg.enabled;
@@ -44,7 +46,7 @@ class Tray extends EventEmitter {
 
   _sendHotkeys() {
     const spec = (h) => (h ? { mods: h.mods, vk: h.vk } : null);
-    this._write({ cmd: 'hotkeys', open: spec(this.hotkeys.open), closeAll: spec(this.hotkeys.closeAll) });
+    this._write({ cmd: 'hotkeys', open: spec(this.hotkeys.open), closeAll: spec(this.hotkeys.closeAll), tile: spec(this.hotkeys.tile), minimizeAll: spec(this.hotkeys.minimizeAll) });
   }
 
   _write(obj) {
@@ -75,7 +77,7 @@ class Tray extends EventEmitter {
         return;
       }
       if (m.event === 'open') this.emit('open', !!m.focused);
-      else if (m.event === 'closeAll' || m.event === 'quit') this.emit(m.event);
+      else if (['closeAll', 'quit', 'tile', 'minimizeAll'].includes(m.event)) this.emit(m.event);
     });
     let errBuf = '';
     proc.stderr.on('data', (d) => { errBuf = (errBuf + d).slice(-1500); });

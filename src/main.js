@@ -202,7 +202,20 @@ async function main() {
   };
 
   const updates = new UpdateChecker();
+  updates.enabled = settings.get('checkUpdates') !== false;
 updates.start();
+  // Settings that act outside the clients: the update check switch, Roblox log cleaning (hourly) and the bandwidth limit
+  // (only sent to Windows when the value changes, because it needs an administrator prompt).
+  const housekeeping = require('./housekeeping');
+  let lastBandwidth = settings.get('bandwidthKbps') || 0;
+  settings.on('change', (s) => {
+    updates.enabled = s.checkUpdates !== false;
+    const bw = s.bandwidthKbps || 0;
+    if (bw !== lastBandwidth) { lastBandwidth = bw; try { housekeeping.applyBandwidth(bw); } catch (e) { log.warn('bandwidth: ' + e.message); } }
+  });
+  const cleanLogs = () => { if (settings.get('cleanRobloxLogs')) { try { housekeeping.cleanRobloxLogs(); } catch (e) { log.debug('clean logs: ' + e.message); } } };
+  setTimeout(cleanLogs, 60000).unref();
+  setInterval(cleanLogs, 3600e3).unref();
 const tray = new Tray();
 const executor = new Executor({ settings, launcher, accounts, alerts });
 launcher.beforeLaunch = () => executor.ensureOpen();
@@ -234,6 +247,10 @@ const ctx = { tray, executor, settings, vault, accounts, launcher, watchdog, bro
       log.info(`tray: closing all clients one by one (${r.queued} queued)`);
       tray.balloon("10k's Account Manager", r.queued ? `Closing ${r.queued} client(s) one at a time` : 'No clients to close');
     } catch (e) { log.warn('tray close all: ' + e.message); }
+  });
+  tray.on('tile', () => { launcher.tile().catch((e) => log.warn('hotkey tile: ' + e.message)); });
+  tray.on('minimizeAll', () => {
+    for (const i of launcher.instances.values()) if (i.hwnd && !i.minimized) launcher.helper.call('show', { hwnd: i.hwnd, mode: 7 }).catch(() => {});
   });
   tray.on('quit', () => shutdown('tray'));
   tray.on('change', () => server.pushState());

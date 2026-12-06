@@ -11,6 +11,7 @@ const EventEmitter = require('events');
 const { api } = require('../src/roblox');
 const { Watchdog } = require('../src/watchdog');
 const { DEFAULTS } = require('../src/settings');
+Object.assign(DEFAULTS.watchdog, { enabled: true, rejoin: true, restartOnCrash: true }); // the keep-alive tests run with recovery on (it is off by default since 9.0)
 
 function setup() {
   const settings = { get: (k) => (k ? DEFAULTS[k] : DEFAULTS) };
@@ -119,7 +120,7 @@ test('with "also start accounts that are not open" on, keep-alive launches them'
   const s = wd.st('a1');
   s.armed = false;
   const real = wd.settings;
-  wd.settings = { get: (k) => (k === 'watchdog' ? { ...DEFAULTS.watchdog, startOnEnable: true } : real.get(k)) };
+  wd.settings = { get: (k) => (k === 'watchdog' ? { ...DEFAULTS.watchdog, enabled: true, rejoin: true, restartOnCrash: true, startOnEnable: true } : real.get(k)) };
   await wd.tick();
   await new Promise((r) => setImmediate(r));
   assert.equal(launcher.launches.length, 1);

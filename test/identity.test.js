@@ -12,6 +12,7 @@ const { Launcher } = require('../src/launcher');
 const { Watchdog } = require('../src/watchdog');
 const { LogWatcher } = require('../src/logwatch');
 const { DEFAULTS } = require('../src/settings');
+Object.assign(DEFAULTS.watchdog, { enabled: true, rejoin: true, restartOnCrash: true }); // the keep-alive tests run with recovery on (it is off by default since 9.0)
 
 function setup(n = 3, { killRemoves = false } = {}) {
   const settings = new EventEmitter();

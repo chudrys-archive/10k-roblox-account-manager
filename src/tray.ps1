@@ -1,5 +1,5 @@
 # Tray icon and global hotkeys for 10k's Account Manager. Talks to the manager over stdin/stdout, one JSON object per line.
-#   in : {"cmd":"hotkeys","open":{"mods":3,"vk":77}|null,"closeAll":{...}|null}  {"cmd":"tip","text":"..."}  {"cmd":"balloon","title":"..","text":".."}  {"cmd":"exit"}
+#   in : {"cmd":"hotkeys","open":{"mods":3,"vk":77}|null,"closeAll":{...}|null,"tile":{...}|null,"minimizeAll":{...}|null}  {"cmd":"tip","text":"..."}  {"cmd":"balloon","title":"..","text":".."}  {"cmd":"exit"}
 #   out: {"event":"ready"} {"event":"open"} {"event":"closeAll"} {"event":"quit"} {"event":"hotkey","name":"open","ok":true|false}
 # When the manager goes away (stdin closes) this process removes the icon and exits, so it can never be left behind.
 param([string]$Icon = '', [string]$TitleArg = "10k's Account Manager")
@@ -34,7 +34,7 @@ public class IramHotkeyWindow : NativeWindow {
     SetForegroundWindow(h);
     return GetForegroundWindow() == h;
   }
-  public void Close() { UnregisterHotKey(Handle, 1); UnregisterHotKey(Handle, 2); DestroyHandle(); }
+  public void Close() { for (int i = 1; i <= 4; i++) UnregisterHotKey(Handle, i); DestroyHandle(); }
 }
 
 public class IramStdin {
@@ -80,7 +80,7 @@ $miQuit.add_Click({ Send @{ event = 'quit' } })
 $global:hk = New-Object IramHotkeyWindow
 $global:stdin = New-Object IramStdin
 $global:stdin.Start()
-$global:names = @{ 1 = 'open'; 2 = 'closeAll' }
+$global:names = @{ 1 = 'open'; 2 = 'closeAll'; 3 = 'tile'; 4 = 'minimizeAll' }
 $global:done = $false
 
 # Brings the manager's own window to the front when it is already open. The manager opens a new one only when this says false.
@@ -111,7 +111,7 @@ $global:timer.add_Tick({
       $msg = $null
       try { $msg = $line | ConvertFrom-Json } catch { continue }
       switch ($msg.cmd) {
-        'hotkeys' { Apply-Hotkey 1 $msg.open; Apply-Hotkey 2 $msg.closeAll }
+        'hotkeys' { Apply-Hotkey 1 $msg.open; Apply-Hotkey 2 $msg.closeAll; Apply-Hotkey 3 $msg.tile; Apply-Hotkey 4 $msg.minimizeAll }
         'tip' { $t = [string]$msg.text; if ($t.Length -gt 63) { $t = $t.Substring(0, 63) }; $global:ni.Text = $t }
         'balloon' { $global:ni.ShowBalloonTip(4000, [string]$msg.title, [string]$msg.text, [System.Windows.Forms.ToolTipIcon]::Info) }
         'exit' { $global:done = $true }

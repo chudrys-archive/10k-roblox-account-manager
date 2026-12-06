@@ -195,7 +195,12 @@ internal static class WindowsLauncher
             if (!ShowManagerWindow(managerUrl, appDir, nodeProcess))
                 ShowChromeWindow(managerUrl, appDir, nodeProcess, runtime);
 
-            // Form closed: kill node if it is still running.
+            // Form closed. With "Close to tray" on (Settings > Appearance > Window) the manager keeps running behind its tray icon,
+            // and the tray's Open brings a window back; otherwise closing the window quits the manager.
+            if (CloseToTray(dataDir) && !nodeProcess.HasExited)
+            {
+                try { nodeProcess.WaitForExit(); } catch { }
+            }
             try { if (!nodeProcess.HasExited) nodeProcess.Kill(); } catch { }
             nodeProcess.Dispose();
             return 0;
@@ -293,6 +298,16 @@ internal static class WindowsLauncher
             MessageBox.Show(FriendlyName + " was removed." + (deleteData ? "" : "\n\nYour saved data was kept in:\n" + Path.Combine(appDir, "data")),
                 "Uninstall " + FriendlyName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         return 0;
+    }
+
+    private static bool CloseToTray(string dataDir)
+    {
+        try
+        {
+            string json = File.ReadAllText(Path.Combine(dataDir, "settings.json"));
+            return System.Text.RegularExpressions.Regex.IsMatch(json, "\"closeToTray\"\\s*:\\s*true");
+        }
+        catch { return false; }
     }
 
     // Keep this in a separate method so the JIT does not load ManagerForm

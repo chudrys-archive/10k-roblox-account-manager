@@ -6,43 +6,53 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iram-lock-'));
 process.env.IRAM_DATA_DIR = dir;
 
 const test = require('node:test');
+const { after } = test;
 const assert = require('node:assert');
 const { Settings, DEFAULTS } = require('../src/settings');
-const { isLocked, lockSettings, lockKeepAlive } = require('../src/lock');
+const { isLocked, lockSettings, lockKeepAlive, _setLockedForTests } = require('../src/lock');
 const { PRESETS, expandPreset, matchPreset } = require('../src/presets');
 
 const FILE = path.join(dir, 'settings.json');
 
-test('the lock is on in this build', () => {
-  assert.strictEqual(isLocked(), true);
+test('the lock is off in this build (9.0 brought Auto-rejoin and Auto-restart back, both off by default)', () => {
+  assert.strictEqual(isLocked(), false);
+  assert.strictEqual(DEFAULTS.watchdog.enabled, false);
+  assert.strictEqual(DEFAULTS.watchdog.rejoin, false);
+  assert.strictEqual(DEFAULTS.watchdog.restartOnCrash, false);
 });
 
-test('lockSettings and lockKeepAlive force the switches off and keep everything else', () => {
-  const d = lockSettings({ watchdog: { enabled: true, startOnEnable: true, resumeAfterRestart: true, tickSec: 9 }, fpsCap: 15 });
-  assert.deepStrictEqual(d.watchdog, { enabled: false, startOnEnable: false, resumeAfterRestart: false, tickSec: 9 });
-  assert.strictEqual(d.fpsCap, 15);
-  const ka = lockKeepAlive({ enabled: true, pausedForVerify: true, target: { type: 'place' } });
-  assert.strictEqual(ka.enabled, false);
-  assert.strictEqual(ka.pausedForVerify, undefined);
-  assert.deepStrictEqual(ka.target, { type: 'place' });
+test('while locked, lockSettings and lockKeepAlive force the switches off and keep everything else', () => {
+  _setLockedForTests(true);
+  try {
+    const d = lockSettings({ watchdog: { enabled: true, startOnEnable: true, resumeAfterRestart: true, tickSec: 9 }, fpsCap: 15 });
+    assert.deepStrictEqual(d.watchdog, { enabled: false, startOnEnable: false, resumeAfterRestart: false, tickSec: 9 });
+    assert.strictEqual(d.fpsCap, 15);
+    const ka = lockKeepAlive({ enabled: true, pausedForVerify: true, target: { type: 'place' } });
+    assert.strictEqual(ka.enabled, false);
+    assert.strictEqual(ka.pausedForVerify, undefined);
+    assert.deepStrictEqual(ka.target, { type: 'place' });
+  } finally { _setLockedForTests(false); }
 });
 
-test('a saved settings file that has the watchdog on is loaded with it off', () => {
-  fs.writeFileSync(FILE, JSON.stringify({ settingsVersion: 3, watchdog: { enabled: true, startOnEnable: true, resumeAfterRestart: true } }));
+test('a saved settings file that has the watchdog on keeps it on, as both recovery switches', () => {
+  fs.writeFileSync(FILE, JSON.stringify({ settingsVersion: 3, watchdog: { enabled: true } }));
   const s = new Settings();
-  assert.strictEqual(s.get('watchdog').enabled, false);
-  assert.strictEqual(s.get('watchdog').startOnEnable, false);
-  assert.strictEqual(s.get('watchdog').resumeAfterRestart, false);
+  s.update({});
+  assert.strictEqual(s.get('watchdog').enabled, true);
 });
 
-test('settings.update cannot turn the watchdog on, and other values still apply', () => {
+test('Auto-rejoin and Auto-restart drive the watchdog switch', () => {
   const s = Object.create(Settings.prototype);
   s.data = JSON.parse(JSON.stringify(DEFAULTS));
   s.save = () => {}; s.emit = () => {};
-  s.update({ watchdog: { enabled: true, startOnEnable: true, resumeAfterRestart: true }, cpuCapPct: 3 });
+  s.update({ watchdog: { rejoin: true }, cpuCapPct: 3 });
+  assert.strictEqual(s.data.watchdog.enabled, true);
+  assert.strictEqual(s.data.watchdog.restartOnCrash, false);
+  s.update({ watchdog: { rejoin: false } });
   assert.strictEqual(s.data.watchdog.enabled, false);
-  assert.strictEqual(s.data.watchdog.startOnEnable, false);
-  assert.strictEqual(s.data.watchdog.resumeAfterRestart, false);
+  s.update({ watchdog: { enabled: true } });
+  assert.strictEqual(s.data.watchdog.rejoin, true);
+  assert.strictEqual(s.data.watchdog.restartOnCrash, true);
   assert.strictEqual(s.data.cpuCapPct, 3);
 });
 
@@ -69,6 +79,8 @@ test('no preset asks for the watchdog or resume-after-restart to be on', () => {
 });
 
 test('a refused sign-in does not relaunch or close anything while the lock is on', async () => {
+  _setLockedForTests(true);
+  after(() => _setLockedForTests(false));
   const EventEmitter = require('events');
   const { Launcher } = require('../src/launcher');
   const settings = new EventEmitter();

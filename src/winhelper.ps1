@@ -601,8 +601,17 @@ while ($true) {
       'exitcode'  { $r = [IramExit]::Take([int]$a.pid); if ($r -ne -2) { [IramJob]::Release([int]$a.pid) } }
       'unwatch'   { [IramExit]::Release([int]$a.pid); [IramJob]::Release([int]$a.pid); $r = $true }
       'kill'      {
+        # graceMs > 0: ask each window to close first (Settings > Close grace), then end what is still running
         $killed = 0
-        foreach ($x in @($a.pids)) { try { Stop-Process -Id ([int]$x) -Force -ErrorAction Stop; $killed++ } catch { } }
+        $ps = @()
+        foreach ($x in @($a.pids)) { try { $ps += Get-Process -Id ([int]$x) -ErrorAction Stop } catch { } }
+        $grace = 0; if ($null -ne $a.graceMs) { $grace = [Math]::Min(60000, [int]$a.graceMs) }
+        if ($grace -gt 0 -and $ps.Count) {
+          foreach ($p in $ps) { try { [void]$p.CloseMainWindow() } catch { } }
+          $end = (Get-Date).AddMilliseconds($grace)
+          while ((Get-Date) -lt $end -and @($ps | Where-Object { -not $_.HasExited }).Count) { Start-Sleep -Milliseconds 200 }
+        }
+        foreach ($p in $ps) { try { if ($p.HasExited) { $killed++ } else { Stop-Process -Id $p.Id -Force -ErrorAction Stop; $killed++ } } catch { } }
         $r = $killed
       }
       'settitle'  { $r = [IramWin]::SetWindowTextW([IntPtr][int64]$a.hwnd, [string]$a.title) }
@@ -641,6 +650,7 @@ while ($true) {
             $p = Get-Process -Id ([int]$x) -ErrorAction Stop
             if ($a.priority) { $p.PriorityClass = [System.Diagnostics.ProcessPriorityClass]([string]$a.priority) }
             if ($a.noThrottle) { [void][IramWin]::NoPowerThrottle($p.Handle) }
+            if ($null -ne $a.affinity -and [int64]$a.affinity -gt 0) { $p.ProcessorAffinity = [IntPtr][int64]$a.affinity }
             # a refused trim (client running as admin, access denied) must not count as done
             if ($null -ne $a.wsMaxMB -and -not [IramWin]::WsMax($p.Handle, [int]$a.wsMaxMB)) { throw 'working-set cap refused' }
             if ($a.trim -and -not [IramWin]::EmptyWorkingSet($p.Handle)) { throw 'EmptyWorkingSet refused' }

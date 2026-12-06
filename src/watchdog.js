@@ -185,6 +185,12 @@ class Watchdog extends EventEmitter {
       if (!acc || !acc.keepAlive.enabled) return;
       const s = this.st(inst.accountId);
       const w = this.settings.get('watchdog');
+      // Auto-restart after a crash is its own switch: with it off, a crashed client stays closed.
+      if (!inst.killReason && !byHand && !w.restartOnCrash) {
+        acc.keepAlive.enabled = false; this.accounts.save();
+        this.setStatus(s, 'off', 'client crashed; Auto-restart is off');
+        return;
+      }
       if (!s.nextAttemptAt || s.nextAttemptAt < Date.now()) s.nextAttemptAt = Date.now() + rejoinDelay(s, w) + extraMs;
       s.msg = `client ${byHand ? 'closed by hand' : 'exited'}${inst.killReason ? ` (${inst.killReason})` : ''}; relaunching`;
     });
@@ -229,14 +235,14 @@ class Watchdog extends EventEmitter {
         s.armed = true; // a client of this account is open: from now on, losing it means relaunching it
         if (s.resumed) { s.resumed = false; s.nextAttemptAt = 0; s.msg = ''; } // it was still open (or came back by itself): nothing to resume
         this.setStatus(s, 'running', s.lastPresence ? PRESENCE[s.lastPresence.userPresenceType] : 'started');
-        if (w.killHungAfterSec && inst.hungSince && now - inst.hungSince > w.killHungAfterSec * 1000) {
+        if (w.restartOnCrash && w.killHungAfterSec && inst.hungSince && now - inst.hungSince > w.killHungAfterSec * 1000) {
           log.warn(`${acc.username}: window not responding for ${w.killHungAfterSec}s, restarting`);
           await this.restart(acc, inst, 'hung');
           continue;
         }
         // Fast path: the client's log says it was disconnected and it never rejoined (teleports rejoin within seconds)
         const ls = inst.logState;
-        if (ls && !ls.inGame && ls.disconnectedAt && now - ls.disconnectedAt > w.disconnectGraceSec * 1000) {
+        if (w.rejoin && ls && !ls.inGame && ls.disconnectedAt && now - ls.disconnectedAt > w.disconnectGraceSec * 1000) {
           if (ls.rejoinLoop) {
             // The client kept retrying the join and Roblox kept refusing it (usually a moderated account). Restarting
             // would only repeat that, so close the dead client, turn keep-alive off and re-check the account.

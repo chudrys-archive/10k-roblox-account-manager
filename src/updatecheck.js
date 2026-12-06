@@ -46,8 +46,9 @@ class UpdateChecker {
 
   stop() { clearInterval(this.timer); }
 
-  async check() {
+  async check(force = false) {
     const current = this.info.current;
+    if (this.enabled === false && !force) return this.info;
     try {
       const res = await this.fetch(LATEST_URL, {
         headers: { Accept: 'application/vnd.github+json', 'User-Agent': '10k-account-manager' },

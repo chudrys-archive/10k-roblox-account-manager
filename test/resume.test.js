@@ -10,6 +10,7 @@ const assert = require('node:assert');
 const EventEmitter = require('events');
 const { Watchdog, planResume } = require('../src/watchdog');
 const { DEFAULTS } = require('../src/settings');
+Object.assign(DEFAULTS.watchdog, { enabled: true, rejoin: true, restartOnCrash: true }); // the keep-alive tests run with recovery on (it is off by default since 9.0)
 
 const mk = (id, extra = {}) => ({ id, userId: Number(id.replace(/\D/g, '')) || 1, username: id, status: 'valid', keepAlive: { enabled: true, target: { type: 'game', placeId: 5, label: '5' } }, ...extra });
 
@@ -84,7 +85,7 @@ test('a client that is still open after the restart is not launched a second tim
 test('the setting turns resume off', async () => {
   const file = path.join(process.env.IRAM_DATA_DIR, 'off.json');
   fs.writeFileSync(file, JSON.stringify({ at: Date.now() - 30e3, accounts: ['a1'] }));
-  const settings = { ...DEFAULTS, watchdog: { ...DEFAULTS.watchdog, resumeAfterRestart: false } };
+  const settings = { ...DEFAULTS, watchdog: { ...DEFAULTS.watchdog, enabled: true, rejoin: true, restartOnCrash: true, resumeAfterRestart: false } };
   const { wd, launcher } = setup({ file, settings });
   await wd.tick();
   wd.st('a1').nextAttemptAt = Date.now() - 1;

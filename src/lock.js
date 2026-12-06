@@ -3,7 +3,7 @@
 // Temporary hard lock, set at the owner's request: keep-alive and the watchdog cannot be turned on from the
 // UI, the API, a preset, a saved settings file or a verification clean-up. Set LOCKED to false
 // (and rebuild or copy the file into the runtime) to give them back.
-let locked = true;
+let locked = false; // v9: unlocked again. Auto-rejoin and Auto-restart (Settings > Launching > Recovery) are off by default
 const KEEPALIVE_LOCK_MESSAGE = 'Keep-alive and the watchdog are locked off in this build.';
 
 const isLocked = () => locked;

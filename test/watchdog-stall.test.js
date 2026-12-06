@@ -10,9 +10,10 @@ const assert = require('node:assert');
 const EventEmitter = require('events');
 const { Watchdog } = require('../src/watchdog');
 const { DEFAULTS } = require('../src/settings');
+Object.assign(DEFAULTS.watchdog, { enabled: true, rejoin: true, restartOnCrash: true }); // the keep-alive tests run with recovery on (it is off by default since 9.0)
 
 function setup(noJoinRestartMin, logState, startedAgoMin = 60) {
-  const wcfg = { ...DEFAULTS.watchdog, noJoinRestartMin, presenceCheck: false };
+  const wcfg = { ...DEFAULTS.watchdog, enabled: true, rejoin: true, restartOnCrash: true, noJoinRestartMin, presenceCheck: false };
   const settings = { get: (k) => (k === 'watchdog' ? wcfg : k ? DEFAULTS[k] : DEFAULTS) };
   const acc = { id: 'a1', userId: 1, username: 'alt1', status: 'valid', keepAlive: { enabled: true, target: { type: 'game', placeId: 5, label: '5' } } };
   const accounts = { loaded: true, list: [acc], get: (id) => (id === 'a1' ? acc : null), session: () => ({}), save() {} };

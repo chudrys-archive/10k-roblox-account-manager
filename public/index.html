@@ -37,13 +37,12 @@
   <main>
     <!-- HOME -->
     <section id="tab-home" class="tab active">
-      <div class="page-head"><div class="ph-text"><h1 id="home-title">Home</h1><span class="sub" id="home-sub"></span></div></div>
-      <div class="home-bar" id="home-bar"></div>
+      <div class="page-head home-head"><div class="ph-text"><h1 id="home-title">Home</h1><span class="sub" id="home-sub"></span></div><div class="spacer"></div><div class="home-bar" id="home-bar"></div></div>
       <div class="home-cards" id="home-cards"></div>
       <div class="home-empty hidden" id="home-empty"><div class="empty-art"><svg class="i" data-icon="play"></svg></div><b>Nothing running</b><p>Pick who is playing and where on the Play page.</p><button class="btn primary" type="button" data-goto="play"><svg class="i fill" data-icon="play"></svg>Go to Play</button></div>
       <div class="home-tools">
           <div class="card">
-            <h3><svg class="i" data-icon="zap"></svg>Anti-AFK<span class="spacer"></span><label class="switch"><input type="checkbox" id="afk-toggle"><span></span></label></h3>
+            <h3><svg class="i" data-icon="zap"></svg>Anti-AFK<label class="switch hidden"><input type="checkbox" id="afk-toggle"><span></span></label></h3>
             <div class="small" id="afk-info"></div>
             <div class="btn-row"><button class="btn sm" id="btn-afk-now">Nudge all now</button></div>
           </div>
@@ -201,10 +200,16 @@
     </section>
 
     <!-- SETTINGS -->
-    <section id="tab-settings" class="tab">
-      <div class="page-head"><div class="ph-text"><h1>Settings</h1><span class="sub">Changes apply to the next launches.</span></div><div class="spacer"></div>
-        <div class="search settings-search"><svg class="i" data-icon="search"></svg><input id="settings-search" type="search" placeholder="Search settings" autocomplete="off"></div></div>
-      <form id="settings-form"></form>
+    <section id="tab-settings" class="tab tab-set">
+      <div class="set-layout">
+        <aside class="set-side" id="set-side">
+          <div class="search set-search"><svg class="i" data-icon="search"></svg><input id="settings-search" type="search" placeholder="Search settings..." autocomplete="off"></div>
+          <div class="pills set-mode"><button type="button" data-setmode="areas" data-v="areas" class="on">Areas</button><button type="button" data-setmode="goals" data-v="goals">Goals</button><i class="pill-ind"></i></div>
+          <nav id="set-toc" class="set-toc"></nav>
+          <div class="set-saved" id="set-saved"><svg class="i" data-icon="check"></svg>Saved</div>
+        </aside>
+        <div id="settings-form" class="set-main"></div>
+      </div>
     </section>
 
     <!-- LOGS -->
@@ -255,5 +260,6 @@
 
 <div id="toasts"></div>
 <script src="/app.js"></script>
+<script src="/settings.js"></script>
 </body>
 </html>

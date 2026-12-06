@@ -12,6 +12,8 @@
   de.setAttribute('data-nav', np); de.setAttribute('data-navsize', ns);
   try {
     var a = localStorage.getItem('iram_accent'); if (a) document.documentElement.setAttribute('data-accent', a);
-    if (localStorage.getItem('iram_motion') === 'off') document.documentElement.setAttribute('data-motion', 'off');
+    var mo = localStorage.getItem('iram_motion'); if (mo === 'off' || mo === 'reduced') document.documentElement.setAttribute('data-motion', mo);
+    var ac = localStorage.getItem('iram_accentHex'); if (ac && /^#[0-9a-f]{6}$/i.test(ac) && ac.toLowerCase() !== '#f1f1f3') document.documentElement.style.setProperty('--accent', ac);
+    var sk = localStorage.getItem('iram_themeName'); if (sk) document.documentElement.setAttribute('data-skin', sk);
   } catch (e) {}
 })();

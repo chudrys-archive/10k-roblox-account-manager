@@ -11,8 +11,9 @@ const EventEmitter = require('events');
 const { Watchdog, rejoinDelay } = require('../src/watchdog');
 const { isChallenge } = require('../src/roblox');
 const { DEFAULTS } = require('../src/settings');
+Object.assign(DEFAULTS.watchdog, { enabled: true, rejoin: true, restartOnCrash: true }); // the keep-alive tests run with recovery on (it is off by default since 9.0)
 
-const w = { ...DEFAULTS.watchdog, relaunchDelaySec: 15 };
+const w = { ...DEFAULTS.watchdog, enabled: true, rejoin: true, restartOnCrash: true, relaunchDelaySec: 15 };
 const mid = () => 0.375; // jitter factor 0.85 + 0.375 * 0.4 = 1.0
 
 test('rejoins back off: quick first, then doubling, capped at 10 minutes', () => {

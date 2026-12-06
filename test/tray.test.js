@@ -10,7 +10,7 @@ const { Settings, DEFAULTS } = require('../src/settings');
 const { Tray } = require('../src/tray');
 
 test('tray defaults: icon on, no hotkeys', () => {
-  assert.deepEqual(DEFAULTS.tray, { enabled: true, hotkeyOpen: '', hotkeyCloseAll: '' });
+  assert.deepEqual(DEFAULTS.tray, { enabled: true, closeToTray: false, hotkeyOpen: '', hotkeyCloseAll: '', hotkeyTile: '', hotkeyMinimizeAll: '' });
 });
 
 test('settings store hotkeys in normalized form and refuse bad ones', () => {
@@ -22,7 +22,7 @@ test('settings store hotkeys in normalized form and refuse bad ones', () => {
   assert.throws(() => s.update({ tray: { hotkeyOpen: 'Ctrl+K', hotkeyCloseAll: 'ctrl+k' } }), /different hotkeys/);
   assert.equal(s.get('tray').hotkeyOpen, 'Ctrl+Alt+M', 'a refused update leaves the saved value alone');
   s.update({ tray: { enabled: false, hotkeyOpen: '', hotkeyCloseAll: '' } });
-  assert.deepEqual(s.get('tray'), { enabled: false, hotkeyOpen: '', hotkeyCloseAll: '' });
+  assert.deepEqual(s.get('tray'), { enabled: false, closeToTray: false, hotkeyOpen: '', hotkeyCloseAll: '', hotkeyTile: '', hotkeyMinimizeAll: '' });
 });
 
 test('Tray.apply validates before doing anything and never spawns when disabled', () => {
