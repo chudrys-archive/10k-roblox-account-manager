@@ -26,7 +26,7 @@
       <div class="tools">
         <button class="btn ghost sm" id="btn-palette" title="Search pages, accounts and actions (Ctrl+K)"><svg class="i" data-icon="search"></svg><span class="lbl">Search</span><span class="kbd">Ctrl K</span></button>
         <button class="btn ghost sm" id="btn-theme" title="Switch light / dark"><svg class="i" data-icon="contrast"></svg><span id="theme-label">Light mode</span></button>
-        <button class="btn ghost sm icon" id="btn-navsize" title="Navigation size: full, or a small floating bar"><svg class="i" data-icon="chevron"></svg><span class="lbl">Collapse</span></button>
+        <button class="btn ghost sm icon" id="btn-navsize" hidden title="Navigation size: full, or a small floating bar"><svg class="i" data-icon="chevron"></svg><span class="lbl">Collapse</span></button>
         <button class="btn ghost sm icon" id="btn-quit" title="Quit manager and its background processes"><svg class="i" data-icon="power"></svg><span class="lbl">Quit</span></button>
       </div>
     </div>
@@ -70,11 +70,16 @@
             <div class="search"><svg class="i" data-icon="search"></svg><input id="filter" placeholder="Search accounts…  (Ctrl+F)"></div>
             <div class="chips" id="group-chips"></div>
             <div class="spacer"></div>
-            <button class="btn ghost icon" id="btn-density" title="Compact rows (for many accounts)"><svg class="i" data-icon="list"></svg></button>
-            <button class="btn ghost" id="btn-check" title="Check cookies without adding them: valid, created, Robux, banned"><svg class="i" data-icon="shield"></svg>Check cookies</button>
-            <button class="btn ghost" id="btn-check-ban" title="Log into one account in a separate window to see if it is banned. Nothing is added. One at a time."><svg class="i" data-icon="search"></svg>Check ban</button>
             <button class="btn ghost" id="btn-validate" title="Re-check cookies, bans and Robux"><svg class="i" data-icon="check"></svg>Validate</button>
-            <button class="btn ghost" id="btn-signup" title="Open the Roblox sign-up page in a sign-in window. The new account is added once Roblox logs it in."><svg class="i" data-icon="plus"></svg>Create account</button>
+            <details class="more">
+              <summary class="btn ghost icon" title="More account tools"><svg class="i" data-icon="more"></svg></summary>
+              <div class="more-menu">
+                <button class="btn ghost" id="btn-check" title="Check cookies without adding them: valid, created, Robux, banned"><svg class="i" data-icon="shield"></svg>Check cookies</button>
+                <button class="btn ghost" id="btn-check-ban" title="Log into one account in a separate window to see if it is banned. Nothing is added. One at a time."><svg class="i" data-icon="search"></svg>Check ban</button>
+                <button class="btn ghost" id="btn-signup" title="Open the Roblox sign-up page in a sign-in window. The new account is added once Roblox logs it in."><svg class="i" data-icon="plus"></svg>Create account</button>
+                <button class="btn ghost" id="btn-density" title="Compact rows (for many accounts)"><svg class="i" data-icon="list"></svg>Compact rows</button>
+              </div>
+            </details>
             <button class="btn primary" id="btn-add"><svg class="i" data-icon="plus"></svg>Add account</button>
           </div>
           <div class="table-wrap">
@@ -180,7 +185,7 @@
 
     <!-- SETTINGS -->
     <section id="tab-settings" class="tab">
-      <div class="page-head"><div class="ph-text"><h1>Settings</h1><span class="sub">Changes apply to the next launches. Click a section title to fold it.</span></div><div class="spacer"></div>
+      <div class="page-head"><div class="ph-text"><h1>Settings</h1><span class="sub">Changes apply to the next launches.</span></div><div class="spacer"></div>
         <div class="search settings-search"><svg class="i" data-icon="search"></svg><input id="settings-search" type="search" placeholder="Search settings" autocomplete="off"></div></div>
       <form id="settings-form"></form>
     </section>

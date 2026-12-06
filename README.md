@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v8 redesign:** a new flat look with a left sidebar, fewer tiles and buttons on screen, and Settings split into a category list so you see one section at a time. It is still plain HTML and CSS with no blur or glow effects, so it stays light on any PC.
+
 ## Run
 
 On Windows x64, download and double-click the `10k-Account-Manager-*-win-x64.exe` release asset. The executable includes Node.js. It keeps your saved data in `%LOCALAPPDATA%\IsaRobloxAccountManager\data`.

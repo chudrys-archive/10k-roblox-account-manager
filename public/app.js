@@ -398,7 +398,7 @@ function renderStats() {
     ['zap', 'Anti-AFK', afkVal, esc(afkHint)],
     ...(S.executor && S.executor.enabled ? [['window', S.executor.name.replace(/\.exe$/i, ''), ({ running: 'Open', starting: 'Starting', waiting: 'Restarting', held: 'Closed', closed: 'Closed', standby: 'Standby', throttled: 'Paused', error: 'Problem' })[S.executor.status] || S.executor.status, esc(S.executor.status === 'running' ? `${S.executor.memMB} MB` : S.executor.msg)]] : []),
     ['hex', 'Robux', fmtNum(robux), 'across all accounts'],
-    ['cpu', 'Untracked', S.launcher.unknown.length, 'not started here'],
+    ...(S.launcher.unknown.length ? [['cpu', 'Untracked', S.launcher.unknown.length, 'not started here']] : []),
   ];
   const t = `${inst.length ? `(${inst.length}) ` : ''}10k's Account Manager`;
   if (document.title !== t) document.title = t;
@@ -450,13 +450,15 @@ function renderHealth() {
     cell(free == null ? '' : lvl, 'Free commit', free == null ? '\u2014' : `${free.toFixed(1)} GB`,
       free == null ? 'no reading yet' : `${f.limitGB ? `of ${f.limitGB.toFixed(0)} GB` : 'limit unknown'}${stale ? ' (stale)' : ''}${f.room != null ? ` \u00b7 room for ${f.room} more` : ''}`,
       'Colour thresholds are defaults, not measured limits: amber under 40 GB free or under 6 h to the limit, red under 20 GB or under 2 h. Room for N more follows the launch gate: it plans at least 8 GB per client (clients grow over hours) and keeps 6 GB back.'),
-    cell(S.runs && S.runs.last ? 'warn' : 'ok', 'Last crash', S.runs && S.runs.last ? esc(fmtAgo(S.runs.last.at)) : 'None', S.runs && S.runs.last ? esc(S.runs.last.username || 'client') + ' \u00b7 ' + esc(S.runs.last.reason) : 'no unplanned exits in 24 h', 'The newest client that ended without the manager closing it, within the last 24 hours.'),
-    cell('', 'Client memory', `${(f.totalPrivGB || 0).toFixed(1)} GB`, `private memory${f.cpuPct != null && f.clients ? ` \u00b7 CPU ${f.cpuPct.toFixed(0)}% of PC` : ', all clients'}`),
+    ...(S.runs && S.runs.last ? [    cell(S.runs && S.runs.last ? 'warn' : 'ok', 'Last crash', S.runs && S.runs.last ? esc(fmtAgo(S.runs.last.at)) : 'None', S.runs && S.runs.last ? esc(S.runs.last.username || 'client') + ' \u00b7 ' + esc(S.runs.last.reason) : 'no unplanned exits in 24 h', 'The newest client that ended without the manager closing it, within the last 24 hours.')] : []),
+    cell('', 'Client memory', `${(f.totalPrivGB || 0).toFixed(1)} GB`, `${rate != null && f.clients ? `${rate >= 0 ? '+' : ''}${rate.toFixed(0)} MB/min \u00b7 ${esc(trend.label)}` : 'private memory, all clients'}${f.cpuPct != null && f.clients ? ` \u00b7 CPU ${f.cpuPct.toFixed(0)}%` : ''}`),
+    ...(trend.id === 'climbing' || (f.hoursToLimit != null && f.hoursToLimit < 6) ? [
     cell(trend.id === 'climbing' ? 'err' : trend.id === 'flat' ? 'ok' : '', 'Growth', rate == null ? 'measuring' : `${rate >= 0 ? '+' : ''}${rate.toFixed(0)} MB/min`,
       rate == null ? 'needs 5+ min of history' : `${esc(trend.label)} per client${f.gbPerHour != null && f.gbPerHour >= 0.1 ? ` \u00b7 ~${f.gbPerHour.toFixed(1)} GB/h total` : ''}`,
       'Average slope per client over the last 15 minutes, ignoring each client\'s first 5 minutes.'),
     cell(hoursCls, 'Time to limit', hrs || (f.gbPerHour == null ? 'measuring' : 'no growth'), `until ${f.keepFreeGB || 15} GB free`,
-      'A projection from the last 15 minutes of growth, not a promise. It assumes the rate stays the same.'),
+      'A projection from the last 15 minutes of growth, not a promise. It assumes the rate stays the same.')
+    ] : []),
     g.paused
       ? cell('err', 'Automation', 'Paused', '<button class="btn sm" id="fleet-resume">Resume</button> captcha guard')
       : cell(!wd || kaBad ? 'warn' : 'ok', 'Automation', wd ? 'Watchdog on' : 'Watchdog paused', `${ka} keep-alive account${ka === 1 ? '' : 's'}${kaBad ? ` \u00b7 ${kaBad} recovering` : ''}`, 'Keep-alive brings back an account whose client closed, crashed or was kicked. Accounts that keep failing back off and are paused after too many tries.'),
@@ -1609,12 +1611,13 @@ $('#settings-form').addEventListener('click', (e) => {
     }
   });
 });
-const settingsCollapsed = new Set();
+let settingsSec = '';
 const secKey = (h) => h.textContent.trim().toLowerCase();
 function applySettingsFilter() {
   const form = $('#settings-form');
   const q = (($('#settings-search') || {}).value || '').trim().toLowerCase();
   let shown = 0;
+  form.classList.toggle('searching', !!q);
   form.querySelectorAll('.settings-grid > .card').forEach((card) => {
     const h = card.querySelector('h3');
     const title = h ? secKey(h) : '';
@@ -1625,8 +1628,7 @@ function applySettingsFilter() {
       if (flds.length) flds.forEach((f) => { const hit = titleHit || f.dataset.q.includes(q); f.classList.toggle('hidden', !hit); if (hit) any = true; });
       else any = titleHit || card.textContent.toLowerCase().includes(q);
     } else flds.forEach((f) => f.classList.remove('hidden'));
-    card.classList.toggle('hidden', !any);
-    card.classList.toggle('collapsed', !q && settingsCollapsed.has(title));
+    card.classList.toggle('hidden', !any || (!q && title !== settingsSec));
     if (any) shown++;
   });
   let nr = form.querySelector('.no-results');
@@ -1636,17 +1638,38 @@ function applySettingsFilter() {
   } else if (nr) nr.remove();
 }
 function decorateSettings() {
-  $$('#settings-form .settings-grid > .card > h3').forEach((h) => h.insertAdjacentHTML('beforeend', icon('chevron').replace('class="i"', 'class="i chev"')));
+  const heads = $$('#settings-form .settings-grid > .card > h3');
+  if (!heads.length) return;
+  if (!settingsSec || !heads.some((h) => secKey(h) === settingsSec)) settingsSec = secKey(heads[0]);
+  const form = $('#settings-form');
+  const prev = form.querySelector('.set-nav');
+  if (prev) prev.replaceWith();
+  const nav = document.createElement('nav');
+  nav.className = 'set-nav';
+  const btn = (h) => `<button type="button" data-sec="${esc(secKey(h))}" class="${secKey(h) === settingsSec ? 'on' : ''}">${h.innerHTML}</button>`;
+  const byKey = new Map(heads.map((h) => [secKey(h), h]));
+  const used = new Set();
+  const group = (label, keys) => {
+    const list = keys.map((k) => byKey.get(k)).filter(Boolean);
+    list.forEach((h) => used.add(secKey(h)));
+    return list.length ? `<div class="set-grp">${label}</div>${list.map(btn).join('')}` : '';
+  };
+  nav.innerHTML = group('Basics', ['performance preset', 'appearance', 'general', 'app'])
+    + group('Launching', ['launching', 'keep-alive watchdog', 'anti-afk', 'captcha guard', 'windows & performance', 'audio'])
+    + group('Connections', ['discord alerts', 'executor', 'tray and hotkeys', 'local api', 'api reference'])
+    + group('Data and security', ['vault security', 'backups'])
+    + group('More', heads.map(secKey).filter((k) => !used.has(k)));
+  form.prepend(nav);
   applySettingsFilter();
 }
 $('#settings-search').addEventListener('input', applySettingsFilter);
 $('#settings-form').addEventListener('click', (e) => {
-  const h = e.target.closest('.settings-grid > .card > h3');
-  if (!h) return;
-  const key = secKey(h);
-  const card = h.parentElement;
-  if (card.classList.toggle('collapsed')) settingsCollapsed.add(key);
-  else { settingsCollapsed.delete(key); card.classList.add('unfold'); setTimeout(() => card.classList.remove('unfold'), 360); }
+  const b = e.target.closest('.set-nav [data-sec]');
+  if (!b) return;
+  settingsSec = b.dataset.sec;
+  $$('#settings-form .set-nav button').forEach((x) => x.classList.toggle('on', x === b));
+  applySettingsFilter();
+  $('#tab-settings').scrollTop = 0;
 });
 const EXEC_STATUS = { running: 'open', starting: 'starting', waiting: 'restarting', held: 'closed on purpose', closed: 'closed', standby: 'waiting for you to open it', throttled: 'paused', error: 'problem', off: 'not watched' };
 let execFinder = { programs: null, files: null, dir: '' };
@@ -1692,7 +1715,7 @@ $('#settings-form').addEventListener('click', async (e) => {
 });
 const NAV_POS = [['left', 'Left'], ['top', 'Top'], ['bottom', 'Bottom']];
 const NAV_SIZE = [['full', 'Full'], ['compact', 'Compact (floating)']];
-const ACCENTS = [['', 'White', '#f2f2f4'], ['blue', 'Blue', '#3c5cdc'], ['teal', 'Teal', '#14b8a6'], ['violet', 'Violet', '#8b6cff'], ['rose', 'Rose', '#f43f6e'], ['amber', 'Amber', '#f59e0b']];
+const ACCENTS = [['', 'Blue', '#4f8cff'], ['white', 'White', '#e9e9ee'], ['teal', 'Teal', '#14b8a6'], ['violet', 'Violet', '#8b6cff'], ['rose', 'Rose', '#f43f6e'], ['amber', 'Amber', '#f59e0b']];
 const look = {
   get(k, d) { try { return localStorage.getItem('iram_' + k) || d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('iram_' + k, v); } catch { /* private mode */ } },
@@ -1702,16 +1725,15 @@ function applyLook() {
   const acc = look.get('accent', '');
   if (acc) de.setAttribute('data-accent', acc); else de.removeAttribute('data-accent');
   if (look.get('motion', 'on') === 'off') de.setAttribute('data-motion', 'off'); else de.removeAttribute('data-motion');
-  const np = look.get('nav', 'left'), ns = look.get('navsize', 'full');
-  de.setAttribute('data-nav', np === 'top' || np === 'bottom' ? np : 'left');
-  de.setAttribute('data-navsize', ns === 'compact' || ns === 'tiny' ? 'compact' : 'full');
+  de.setAttribute('data-nav', 'left');
+  de.setAttribute('data-navsize', 'full');
 }
 function relayoutNav() { navIndPlaced = false; applyLook(); requestAnimationFrame(placeNavInd); }
 function appearanceCard() {
   const acc = look.get('accent', '');
   const sw = ACCENTS.map(([id, name, col]) => '<button type="button" class="swatch ' + (acc === id ? 'on' : '') + '" data-accent="' + id + '" title="' + name + '" aria-label="' + name + '" style="--c:' + col + '"></button>').join('');
   const off = look.get('motion', 'on') === 'off';
-  return '<div class="card"><h3>' + icon('contrast') + 'Appearance</h3><p class="small muted" style="margin:0 0 6px">Saved in this window only, applied instantly. No need to press Save.</p><label class="f">Accent colour</label><div class="swatches">' + sw + '</div><label class="f">Navigation position</label><div class="seg">' + NAV_POS.map(([id, name]) => '<button type="button" class="' + (look.get('nav', 'left') === id ? 'on' : '') + '" data-look="nav" data-v="' + id + '">' + name + '</button>').join('') + '</div><label class="f">Navigation size</label><div class="seg">' + NAV_SIZE.map(([id, name]) => '<button type="button" class="' + (look.get('navsize', 'full') === id ? 'on' : '') + '" data-look="navsize" data-v="' + id + '">' + name + '</button>').join('') + '</div><p class="small muted" style="margin:6px 0 4px">Compact is a small floating bar with icons only, as big as its buttons. The button in the navigation switches between the two.</p><div class="toggle-row"><label class="switch"><input type="checkbox" id="look-motion" ' + (off ? 'checked' : '') + '><span></span></label><div class="txt">Reduce animations<small>Turns off the page, dialog and toast transitions. Windows\' own reduce-motion setting is always respected too.</small></div></div></div>';
+  return '<div class="card"><h3>' + icon('contrast') + 'Appearance</h3><p class="small muted" style="margin:0 0 6px">Saved in this window only, applied instantly. No need to press Save.</p><label class="f">Accent colour</label><div class="swatches">' + sw + '</div><div class="toggle-row"><label class="switch"><input type="checkbox" id="look-motion" ' + (off ? 'checked' : '') + '><span></span></label><div class="txt">Reduce animations<small>Turns off the page, dialog and toast transitions. Windows\' own reduce-motion setting is always respected too.</small></div></div></div>';
 }
 $('#settings-form').addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-accent]');
@@ -2220,7 +2242,6 @@ function paletteCommands() {
   add('Action', 'Take a memory map', '', () => { showTab('clients'); $('#fleet-map').click(); });
   add('Action', 'Back up now', '', async () => { const b = await call('/ui/backups/create', {}); toast('ok', `Backup made: ${b.name}`); if (backupsCache) await refreshBackups(); });
   add('Action', 'Switch light / dark', '', () => $('#btn-theme').click());
-  add('Action', 'Sidebar size: next', '', () => $('#btn-navsize').click());
   add('Action', 'Export activity log', '', () => { showTab('logs'); $('#log-export').click(); });
   add('Action', 'Export diagnostics', '', () => exportDiagnostics());
   for (const a of S.accounts) {
@@ -2273,3 +2294,8 @@ function openPalette() {
   input.focus();
 }
 $('#btn-palette').addEventListener('click', () => { if (S && !S.locked) openPalette(); });
+
+// "More" menu on the Accounts toolbar: closes when you pick something or click elsewhere.
+document.addEventListener('click', (e) => {
+  $$('details.more[open]').forEach((d) => { if (!d.contains(e.target) || e.target.closest('.more-menu .btn')) d.removeAttribute('open'); });
+});
