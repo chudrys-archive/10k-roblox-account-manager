@@ -105,7 +105,7 @@ const DEFAULTS = {
   clientPriority: 'Normal',    // Normal | BelowNormal | Idle
   trimMemoryMin: 0,            // empty clients' working sets every N min (0 = off)
   trimWhenFreeBelowPct: 50,    // ...but only while free physical RAM is under this percent of the total (100 = always); trimming costs CPU
-  workingSetCapMB: 0,          // 0 = off; else a hard ceiling on each client's resident memory (Windows working-set limit). Pages over it go to standby/compressed/page file, so too low a value makes clients lag. Does not reduce private commit.
+  workingSetCapMB: 0,          // 0 = off; else a soft ceiling (min WS_CAP_FLOOR_MB), applied only after the client has loaded on each client's resident memory (Windows working-set limit). Pages over it go to standby/compressed/page file, so too low a value makes clients lag. Does not reduce private commit.
   cpuCapPct: 0,                // 0 = off; else each background client may use at most this % of the whole PC's CPU (Windows job object)
   closeAllKeepsMain: true,     // Close all (button, hotkey, run-window end) and scheduled restarts leave your Main account's client alone
   cpuCapSpareFront: true,      // the client you are looking at (in front) and clients still loading are never capped
@@ -146,6 +146,8 @@ const DEFAULTS = {
 };
 
 const { lockSettings } = require('./lock');
+/** Lowest allowed working-set ceiling: a Roblox client needs about 1.3 GB while it loads. */
+const WS_CAP_FLOOR_MB = 1536;
 
 class Settings extends EventEmitter {
   constructor() {
@@ -184,6 +186,8 @@ class Settings extends EventEmitter {
       if (sw.enabled === true && sw.rejoin === undefined && sw.restartOnCrash === undefined) Object.assign(this.data.watchdog, { rejoin: true, restartOnCrash: true });
       this.data.watchdog.enabled = !!(this.data.watchdog.rejoin || this.data.watchdog.restartOnCrash);
     }
+    // A cap below what Roblox needs to load (about 1.3 GB) crashed clients with an access violation; raise old low values.
+    if (this.data.workingSetCapMB > 0 && this.data.workingSetCapMB < WS_CAP_FLOOR_MB) this.data.workingSetCapMB = WS_CAP_FLOOR_MB;
     lockSettings(this.data);
     if (Object.keys(saved).length && from < SETTINGS_VERSION) {
       this.data.settingsVersion = SETTINGS_VERSION;
@@ -251,7 +255,7 @@ class Settings extends EventEmitter {
     next.trimMemoryMin = num(next.trimMemoryMin, 0, 0, 120);
     next.trimWhenFreeBelowPct = num(next.trimWhenFreeBelowPct, 50, 5, 100);
     next.cpuCapPct = next.cpuCapPct ? num(next.cpuCapPct, 0, 2, 50) : 0;
-    next.workingSetCapMB = next.workingSetCapMB ? num(next.workingSetCapMB, 0, 128, 8192) : 0;
+    next.workingSetCapMB = next.workingSetCapMB ? num(next.workingSetCapMB, 0, WS_CAP_FLOOR_MB, 8192) : 0;
     next.cpuCapSpareFront = next.cpuCapSpareFront !== false;
     next.closeAllKeepsMain = next.closeAllKeepsMain !== false;
     next.validateEveryHours = [0, 6, 12, 24].includes(Number(next.validateEveryHours)) ? Number(next.validateEveryHours) : 0;
@@ -333,4 +337,4 @@ class Settings extends EventEmitter {
   }
 }
 
-module.exports = { Settings, DEFAULTS };
+module.exports = { Settings, DEFAULTS, WS_CAP_FLOOR_MB };

@@ -87,11 +87,12 @@ public static class IramWin {
   [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO li);
   [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr hProcess);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetProcessWorkingSetSizeEx(IntPtr h, UIntPtr min, UIntPtr max, uint flags);
-  // Hard working-set ceiling: QUOTA_LIMITS_HARDWS_MIN_DISABLE 0x2 | HARDWS_MAX_ENABLE 0x4; mb = 0 lifts it again (HARDWS_MAX_DISABLE 0x8).
+  // Soft working-set ceiling (QUOTA_LIMITS_HARDWS_MIN_DISABLE 0x2 | HARDWS_MAX_DISABLE 0x8): Windows trims the client towards it
+  // when memory is needed, but never forces it under. A hard ceiling (0x4) crashed Roblox with an access violation.
   public static bool WsMax(IntPtr h, int mb) {
     if (mb <= 0) return SetProcessWorkingSetSizeEx(h, new UIntPtr(0xFFFFFFFFu), new UIntPtr(0xFFFFFFFFu), 0x8 | 0x2);
     ulong max = (ulong)mb * 1024UL * 1024UL; ulong min = 32UL * 1024UL * 1024UL;
-    return SetProcessWorkingSetSizeEx(h, new UIntPtr(min), new UIntPtr(max), 0x2 | 0x4);
+    return SetProcessWorkingSetSizeEx(h, new UIntPtr(min), new UIntPtr(max), 0x2 | 0x8);
   }
   // ProcessPowerThrottling (class 4): ControlMask 1 = execution speed, StateMask 0 = do not throttle this process (EcoQoS off)
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetProcessInformation(IntPtr h, int cls, ref PowerThrottle info, int size);

@@ -85,7 +85,7 @@ function rowsSchema() {
         { id: 'fair', t: 'Fair CPU cap', d: 'Each client\'s cap shrinks as more run, so together they never take more than 90% of the PC.', goals: ['more'], c: 'toggle', k: 'cpuFair' },
         { id: 'spread', t: 'Spread clients over CPU cores', d: 'Each client gets its own pair of cores, in turn, so they stop fighting over the same ones.', goals: ['more'], c: 'toggle', k: 'spreadCores' },
         { id: 'trim', t: 'Trim memory every', d: 'Pages client memory out on a schedule, one client at a time.', goals: ['memory'], ...toggleNum('trimMemoryMin', 10, 'min', { min: 0.5, max: 120, step: 0.5 }) },
-        { id: 'throttle', t: 'Throttle on high memory', d: 'Holds each client\'s memory under this size. Too low makes clients lag.', goals: ['memory'], ...toggleNum('workingSetCapMB', 800, 'MB', { min: 128, max: 8192, w: 84 }) },
+        { id: 'throttle', t: 'Throttle on high memory', d: 'Nudges each client\'s memory toward this size once it has loaded (3 min after launch). Roblox needs about 1.3 GB to load, so the lowest value is 1536 MB.', goals: ['memory'], ...toggleNum('workingSetCapMB', 2048, 'MB', { min: 1536, max: 8192, w: 84 }) },
         { id: 'memrestart', t: 'Restart on high memory', d: 'Closes and relaunches a client past this size, into the same game.', goals: ['memory', 'ingame'], ...toggleNum('restartAboveMB', 2500, 'MB', { min: 300, max: 16384, w: 84 }) },
       ] },
       { id: 'network', title: 'Network', rows: [

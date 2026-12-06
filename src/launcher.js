@@ -340,6 +340,9 @@ function cancelledError(accountId) {
   return Object.assign(new Error('cancelled before it started'), { cancelled: true, accountId });
 }
 
+/** How long after launch before a working-set ceiling is set (the client loads first). */
+const WS_CAP_DELAY_MS = 3 * 60e3;
+
 class Launcher extends EventEmitter {
   constructor({ helper, settings, accounts, guard = null, proxifyre = null }) {
     super();
@@ -1203,7 +1206,9 @@ class Launcher extends EventEmitter {
   tuneInstance(inst) {
     const pr = this.settings.get('clientPriority');
     const nt = !!this.settings.get('noPowerThrottle');
-    const ws = Number(this.settings.get('workingSetCapMB')) || 0;
+    // Never cap a client while it loads: Roblox needs about 1.3 GB then, and a ceiling under that crashed it (0xC0000005).
+    const wsSet = Number(this.settings.get('workingSetCapMB')) || 0;
+    const ws = wsSet > 0 && Date.now() - (inst.startedAt || 0) >= WS_CAP_DELAY_MS ? wsSet : 0;
     const aff = this.affinityFor(inst);
     if (!pr && !nt && !ws && !inst.wsCapped && !aff) return;
     const key = pr + ':' + nt + ':' + ws + ':' + aff;

@@ -30,7 +30,7 @@ const PRESETS = [
       clientPriority: 'BelowNormal',
       trimMemoryMin: 10,
       trimWhenFreeBelowPct: 100,
-      workingSetCapMB: 500,
+      workingSetCapMB: 0, // a ceiling crashed clients on load; memory trim does the job safely
       cpuCapPct: 7,
       cpuCapSpareFront: false,
       closeAllKeepsMain: true,
