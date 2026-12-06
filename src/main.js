@@ -151,7 +151,14 @@ async function main() {
   const browser = new BrowserManager({ settings, accounts, capture });
   const antiAfk = new AntiAfk({ helper, launcher, settings, accounts });
   accounts.on('invalid', (acc) => alerts.send('invalid', `${acc.username}: login needed`, `${acc.statusMsg || 'The saved session is no longer valid.'}\nRe-login from the account's Details.`, { level: 'error', key: acc.id }));
-  settings.on('change', (s) => applyAutostart(s.startWithWindows));
+  // Only touch the Run key when the toggle itself changes: every settings save used to run reg.exe synchronously.
+  let autostartOn = !!settings.get('startWithWindows');
+  settings.on('change', (s) => {
+    const on = !!s.startWithWindows;
+    if (on === autostartOn) return;
+    autostartOn = on;
+    applyAutostart(on);
+  });
   // Verification lockdown: close every client of the account and label it until the person verifies.
   // Captcha guard: the same event also pauses all automatic activity (see captchaguard.js).
   accounts.on('verification', (acc, where) => {

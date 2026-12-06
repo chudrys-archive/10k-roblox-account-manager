@@ -81,7 +81,8 @@ test('presets: the barely-run preset pins every toggle, leaves personal settings
   assert.strictEqual(s.data.fpsCap, 10);
   assert.strictEqual(s.data.watchdog.enabled, false);
   assert.strictEqual(s.data.watchdog.startOnEnable, false);
-  assert.strictEqual(s.data.watchdog.resumeAfterRestart, false);
+  // not pinned by the preset: the user's own choice (default on) is kept
+  assert.strictEqual(s.data.watchdog.resumeAfterRestart, DEFAULTS.watchdog.resumeAfterRestart);
   assert.strictEqual(s.data.executor.relaunch, false);
   assert.strictEqual(s.data.onAlreadyRunning, 'skip');
   assert.strictEqual(s.data.antiAfk.enabled, false);
