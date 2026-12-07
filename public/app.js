@@ -2401,7 +2401,7 @@ function renderHome() {
     const cpuPct = i.cpuPct == null ? 0 : Math.min(100, i.cpuPct * 4);
     return `<div class="hcard ${tone}" data-id="${esc(a.id)}">
       <div class="hc-top">${avatarOf(a)}<div class="hc-name"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">MAIN</span>' : ''}</b>
-        <span class="muted">${esc(placeName(i.target && i.target.label) || 'In game')} \u00b7 ${fmtDur(Date.now() - i.startedAt)}</span></div><span class="dot ${tone}" title="${tone === 'ok' ? 'In game' : tone === 'warn' ? 'Not in a game' : 'Needs a look'}"></span></div>
+        <span class="muted" title="${esc(placeName(i.target && i.target.label) || 'In game')}">${fmtDur(Date.now() - i.startedAt)} \u00b7 ${esc(placeName(i.target && i.target.label) || 'In game')}</span></div><span class="dot ${tone}" title="${tone === 'ok' ? 'In game' : tone === 'warn' ? 'Not in a game' : 'Needs a look'}"></span></div>
       <div class="hc-tags">${cap ? `<span class="hc-tag">Max ${cap} FPS</span>` : ''}${a.keepAlive.enabled ? '<span class="hc-tag">Keep-alive</span>' : ''}${dis ? '<span class="hc-tag err">Disconnected</span>' : ''}${i.hung ? '<span class="hc-tag err">Not responding</span>' : ''}${i.muted ? '<span class="hc-tag">Muted</span>' : ''}</div>
       <div class="hc-meters"><span>CPU</span><span class="meter"><span style="width:${cpuPct}%"></span></span><b>${i.cpuPct == null ? '\u2013' : i.cpuPct.toFixed(1) + '%'}</b>
         <span>Memory</span><span class="meter"><span style="width:${memPct}%"></span></span><b>${mb ? Math.round(mb) + ' MB' : '?'}</b></div>
