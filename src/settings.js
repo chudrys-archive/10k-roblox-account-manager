@@ -184,6 +184,8 @@ class Settings extends EventEmitter {
     if (Object.keys(saved).length && from < 4) {
       // one-time: keep-alive only relaunches a client that closed. Nothing restarts a running client or starts one when the manager opens.
       Object.assign(this.data.watchdog, { rejoin: false, resumeAfterRestart: false, presenceCheck: false, noJoinRestartMin: 0, restartEveryMin: 0, killHungAfterSec: 0 });
+      // settings that left the Settings page: nothing may keep acting where it can no longer be seen
+      Object.assign(this.data, { restartAboveMB: 0, closeAfterMin: 0, graphicsApi: 'auto' });
       // keep-alive stays on for anyone who used it: a closed client is still relaunched
       if (saved.watchdog && (saved.watchdog.enabled === true || saved.watchdog.rejoin === true)) this.data.watchdog.restartOnCrash = true;
     }

@@ -1,0 +1,73 @@
+'use strict';
+/* Type-to-set for the Settings page: "fps 10", "trim off", "rejoin on", "delay 20", "texture lowest".
+   Pure: given the typed text and the settings rows, it returns what would change. settings.js shows it and applies it on Enter. */
+(function (root) {
+  const ON = new Set(['on', 'yes', 'true', 'enable', 'enabled', '1']);
+  const OFF = new Set(['off', 'no', 'false', 'disable', 'disabled', '0', 'none']);
+  const KINDS = new Set(['toggle', 'num', 'togglenum', 'select', 'pills', 'text']);
+  const clamp = (n, o = {}) => Math.min(o.max ?? Infinity, Math.max(o.min ?? -Infinity, n));
+  const words = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim().split(' ').filter(Boolean);
+
+  function findRow(name, rows) {
+    const want = words(name);
+    if (!want.length) return null;
+    let best = null; let bestScore = -1;
+    for (const r of rows) {
+      if (!r || !r.id || !KINDS.has(r.c) || !(r.k || r.set)) continue;
+      const hay = words([r.t, r.id, r.al || '', r.k || ''].join(' '));
+      if (!want.every((w) => hay.some((h) => h.startsWith(w)))) continue;
+      const title = words(r.t).join(' ');
+      const joined = want.join(' ');
+      const score = (r.id === joined || (r.al || '').split(' ').includes(joined) ? 100 : 0) + (title.startsWith(joined) ? 50 : 0) + (title === joined ? 50 : 0) - title.length / 100;
+      if (score > bestScore) { best = r; bestScore = score; }
+    }
+    return best;
+  }
+
+  function convert(r, raw) {
+    const v = String(raw).trim();
+    const lv = v.toLowerCase();
+    if (r.c === 'toggle') {
+      if (ON.has(lv)) return { value: true, show: 'on' };
+      if (OFF.has(lv)) return { value: false, show: 'off' };
+      return { error: `${r.t} is on or off` };
+    }
+    if (r.c === 'num' || r.c === 'togglenum') {
+      if (r.c === 'togglenum' && OFF.has(lv)) return { value: 0, show: 'off' };
+      if (r.c === 'togglenum' && ON.has(lv) && lv !== '1') return { value: r.on, show: `${r.on}${r.unit ? ' ' + r.unit : ''}` };
+      const n = /^-?\d/.test(lv) ? Number(lv.replace(/[a-z%]+$/, '')) : NaN;
+      if (!Number.isFinite(n)) return { error: `${r.t} needs a number` };
+      const c = clamp(n, r.opts);
+      return { value: c, show: `${c}${r.unit ? ' ' + r.unit : ''}${c !== n ? ' (limit)' : ''}` };
+    }
+    if (r.c === 'select' || r.c === 'pills') {
+      const opts = r.opts || [];
+      const hit = opts.find(([o]) => String(o).toLowerCase() === lv) || opts.find(([, t]) => String(t).toLowerCase() === lv) ||
+        opts.find(([, t]) => String(t).toLowerCase().startsWith(lv)) || opts.find(([o]) => String(o).toLowerCase().startsWith(lv));
+      if (!hit) return { error: `${r.t}: ${opts.map(([, t]) => t).join(', ')}` };
+      return { value: hit[0], show: hit[1] };
+    }
+    if (r.c === 'text') return { value: v, show: v ? `"${v}"` : 'empty' };
+    return { error: 'not settable by typing' };
+  }
+
+  /** text -> null (not a command) | { row, value, show, error } */
+  function parseQuickSet(text, rows) {
+    const t = String(text || '').trim().replace(/\s*[=:]\s*/, ' ');
+    const parts = t.split(/\s+/);
+    if (parts.length < 2) return null;
+    // the longest leading words that name a setting win; what is left is the value
+    for (let i = parts.length - 1; i >= 1; i--) {
+      if (!parts.slice(0, i).every((w) => /^[a-z0-9]/i.test(w))) continue; // "--flag" is a value, never part of a name
+      const row = findRow(parts.slice(0, i).join(' '), rows);
+      if (!row) continue;
+      const rest = parts.slice(i);
+      if (row.c !== 'text' && rest.length > 1) continue;
+      return { row, ...convert(row, rest.join(' ')) };
+    }
+    return null;
+  }
+
+  const api = { parseQuickSet, findRow };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QuickSet = api;
+})(typeof window !== 'undefined' ? window : globalThis);

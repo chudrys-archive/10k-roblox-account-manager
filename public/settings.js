@@ -67,7 +67,6 @@ function rowsSchema() {
         { id: 'lighter', t: 'Lighter rendering', d: 'Turns on the graphics flags below. Uses much less GPU memory.', more: 'Each flag is written to Roblox\'s ClientAppSettings.json just before a client starts. Roblox only honours flags on its allowlist and ignores the rest.', goals: ['more', 'memory'], c: 'toggle', k: 'gfx.lighter' },
         { id: 'msaa', t: 'Anti-aliasing (MSAA)', d: 'Lower is faster, but edges look jagged.', goals: ['more'], c: 'select', k: 'gfx.msaa', opts: [['default', 'Roblox default'], ['1', 'x1 (off)'], ['2', 'x2'], ['4', 'x4'], ['8', 'x8']], dep: 'gfx.lighter' },
         { id: 'texture', t: 'Texture quality', d: 'Lowest uses the least GPU memory.', goals: ['memory'], c: 'select', k: 'gfx.texture', opts: [['default', 'Roblox default'], ['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], dep: 'gfx.lighter' },
-        { id: 'render', t: 'Rendering mode', d: 'Change it only if you get artifacts or crashes. Roblox may ignore Vulkan and OpenGL.', c: 'select', k: 'graphicsApi', opts: [['auto', 'Roblox default'], ['d3d11', 'Direct3D 11'], ['vulkan', 'Vulkan'], ['opengl', 'OpenGL']] },
         { sub: 'Strip visuals' },
         { id: 'graysky', t: 'Gray sky', d: 'Replaces the skybox with flat gray.', goals: ['more'], c: 'toggle', k: 'gfx.graySky', dep: 'gfx.lighter' },
         { id: 'nograss', t: 'No grass', d: 'Removes rendered grass.', goals: ['more'], c: 'toggle', k: 'gfx.noGrass', dep: 'gfx.lighter' },
@@ -86,19 +85,13 @@ function rowsSchema() {
         { id: 'spread', t: 'Spread clients over CPU cores', d: 'Each client gets its own pair of cores, in turn, so they stop fighting over the same ones.', goals: ['more'], c: 'toggle', k: 'spreadCores' },
         { id: 'trim', t: 'Trim memory every', d: 'Pages client memory out on a schedule, one client at a time.', goals: ['memory'], ...toggleNum('trimMemoryMin', 10, 'min', { min: 0.5, max: 120, step: 0.5 }) },
         { id: 'throttle', t: 'Throttle on high memory', d: 'Nudges each client\'s memory toward this size once it has loaded (3 min after launch). Roblox needs about 1.3 GB to load, so the lowest value is 1536 MB.', goals: ['memory'], ...toggleNum('workingSetCapMB', 2048, 'MB', { min: 1536, max: 8192, w: 84 }) },
-        { id: 'memrestart', t: 'Restart on high memory', d: 'Closes and relaunches a client past this size, into the same game.', goals: ['memory', 'ingame'], ...toggleNum('restartAboveMB', 2500, 'MB', { min: 300, max: 16384, w: 84 }) },
       ] },
-      { id: 'network', title: 'Network', rows: [
-        { id: 'bandwidth', t: 'Bandwidth limit', d: 'Limits how fast all Roblox clients together may download.', more: 'Uses a Windows network policy for RobloxPlayerBeta.exe. Windows asks for administrator permission each time you change it.', ...toggleNum('bandwidthKbps', 2000, 'kbps', { min: 64, max: 1000000, w: 90 }) },
-      ] },
-      { id: 'share', title: 'Share your setup', custom: shareBlock },
     ] },
     { area: 'Launching', icon: 'play', secs: [
       { id: 'starting', title: 'Starting', rows: [
         { id: 'multi', t: 'Multi-instance', d: 'One client per account, side by side.', goals: ['more'], c: 'toggle', k: 'multiInstance' },
         { id: 'signin', t: 'Protect each client\'s sign-in', d: 'Waits for each client to finish signing in before the next one starts. Stops error 773 and verification prompts.', goals: ['safe'], c: 'toggle', k: 'protectSignIn' },
         { id: 'delay', t: 'Launch delay', d: 'Gap between one launch and the next.', c: 'num', k: 'launchDelaySec', unit: 's', opts: { min: 0, max: 120 } },
-        { id: 'args', t: 'Launch arguments', d: 'Extra words after each launch link.', c: 'text', k: 'launchArgs', ph: 'none' },
         { id: 'mainout', t: 'Keep MAIN out of select-all', d: 'Select all on Play leaves your Main account out.', goals: ['safe'], c: 'toggle', k: 'mainOutOfSelectAll' },
       ] },
       { id: 'recovery', title: 'Recovery', rows: [
@@ -106,15 +99,11 @@ function rowsSchema() {
         { id: 'crash', t: 'Auto-restart after a crash', d: 'Relaunches a client that crashes or hangs.', more: 'A client you close yourself stays closed.', goals: ['ingame'], c: 'toggle', k: 'watchdog.restartOnCrash' },
         { id: 'giveup', t: 'Give up after', d: 'Stops rejoining an account that keeps dropping, so Roblox does not ask it to verify.', goals: ['ingame', 'safe'], c: 'custom',
           html: () => `${ctl.num('giveup.n', st.watchdog.breakerDisconnects, '', { min: 0, max: 50, w: 58 })}<span class="mid">tries in</span>${ctl.num('giveup.m', st.watchdog.breakerWindowMin, 'min', { min: 5, max: 1440, w: 64 })}` },
-        { id: 'every', t: 'Restart clients every', d: 'Closes and relaunches each client after this long in a game. Long runs use more and more memory.', goals: ['memory', 'ingame'], ...toggleNum('watchdog.restartEveryMin', 120, 'min', { min: 10, max: 1440 }) },
-        { id: 'closeafter', t: 'Close clients after', d: 'Closes each client once its run has lasted this long, and doesn\'t launch it again. A rejoin or restart goes on with the same run.', ...toggleNum('closeAfterMin', 120, 'min', { min: 1, max: 10080 }) },
         { id: 'afk', t: 'Anti-AFK', d: 'Keeps idle clients from being kicked after 20 minutes.', more: 'Waits until you pause your own typing, then sends the input below to each client in turn.', goals: ['ingame'], c: 'toggle', k: 'antiAfk.enabled',
           extra: () => `<div class="row-extra">${ctl.pills('afk.action', [['space', 'Jump'], ['wasd', 'Step'], ['rightclick', 'Camera']], st.antiAfk.action === 'key' ? 'space' : st.antiAfk.action)}<span class="mid">every</span>${ctl.num('afk.every', st.antiAfk.intervalMin, 'min', { min: 1, max: 16, w: 58 })}</div>` },
       ] },
       { id: 'stopping', title: 'Stopping', rows: [
         { id: 'panic', t: 'Panic hotkey', d: 'Stops every client, from any app.', goals: ['safe'], c: 'hotkey', k: 'tray.hotkeyCloseAll' },
-        { id: 'grace', t: 'Close grace', d: 'How long a client you close gets to close by itself before it is ended.', c: 'num', k: 'closeGraceSec', unit: 's', opts: { min: 0, max: 60 } },
-        { id: 'shutdown', t: 'Shut down the PC', d: 'Windows\' own timer. It closes every app.', c: 'custom', html: shutdownCtl },
       ] },
       { id: 'roblox', title: 'Roblox client', rows: [
         { id: 'robloxpath', t: 'Roblox', d: S.roblox && S.roblox.path ? S.roblox.path : 'Not found yet. Leave the box empty to find it by itself (Bloxstrap and Fishstrap work too).', mono: !!(S.roblox && S.roblox.path), c: 'text', k: 'robloxPath', ph: 'Find it by itself', w: 300 },
@@ -128,9 +117,7 @@ function rowsSchema() {
         { id: 'themes', t: 'Themes', d: 'Ready-made colours to start from. Pick one, then change anything.', goals: ['look'], c: 'custom', wide: true, html: themesCtl },
         { id: 'accent', t: 'Accent colour', d: 'Buttons, switches and highlights. Pick a preset or any colour.', goals: ['look'], c: 'custom', wide: true, html: accentCtl },
         { id: 'corners', t: 'Corners', d: 'How round panels, buttons and the navigation bar are.', goals: ['look'], c: 'custom', html: () => ctl.pills('look.corners', [['square', 'Square'], ['soft', 'Soft'], ['default', 'Default'], ['round', 'Round'], ['rounder', 'Rounder']], look.get('corners', 'default')) },
-        { id: 'bg', t: 'Background image', d: 'A picture behind every page. It stays on this PC.', goals: ['look'], c: 'custom', html: () => ctl.btn('Choose\u2026', 'data-act="bg-choose"') + (localStorage.getItem('iram_bgimg') ? ctl.btn('Remove', 'data-act="bg-clear"', 'ghost') : '') },
         { id: 'density', t: 'Density', d: 'Row height in the accounts list.', goals: ['look'], c: 'custom', html: () => ctl.pills('look.density', [['detailed', 'Detailed'], ['compact', 'Compact']], store.get('compact', false) ? 'compact' : 'detailed') },
-        { id: 'sound', t: 'Sound effects', d: 'Subtle sounds for clicks, switches and notifications.', goals: ['look'], c: 'custom', html: () => ctl.toggle('look.sound', look.get('sound', 'off') === 'on') },
         { id: 'motion', t: 'Motion', d: 'Liquid motion: pills flow, pages pour in, controls stretch. Kept on this PC.', goals: ['look'], c: 'custom', html: () => ctl.pills('look.motion', [['on', 'On'], ['reduced', 'Reduced'], ['off', 'Off']], look.get('motion9', 'on')) },
       ] },
       { id: 'window', title: 'Window', rows: [
@@ -149,14 +136,8 @@ function rowsSchema() {
         { id: 'checkstart', t: 'Check sign-ins at start', d: 'Every account is checked once when the manager opens.', goals: ['safe'], c: 'toggle', k: 'autoValidateOnStart' },
       ] },
     ] },
-    { area: 'Remote', icon: 'globe', secs: [
+    { area: 'Alerts', icon: 'bell', secs: [
       { id: 'discord', title: 'Discord alerts', custom: discordBlock },
-      { id: 'api', title: 'Local API', rows: [
-        { id: 'apion', t: 'Local API', d: 'For your own scripts and macros on this PC. Nothing is reachable from outside it.', c: 'toggle', k: 'api.enabled' },
-        { id: 'apipw', t: 'API password', d: st.api.passwordSet ? 'A password is set. Type a new one to replace it.' : 'No password yet.', c: 'custom', html: () => `<input type="password" class="tx" data-c="api.pw" placeholder="${st.api.passwordSet ? '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022' : 'Set a password'}" autocomplete="new-password" style="width:200px">` },
-        { id: 'apicookie', t: 'Allow reading cookies', d: 'Any program that knows the password could read every cookie. Leave it off unless you need it.', goals: ['safe'], c: 'toggle', k: 'api.allowCookieExport' },
-        { id: 'apiref', t: 'Address', d: S.apiUrl, mono: true, more: 'accounts \u00b7 status \u00b7 launch?account=NAME&placeId=ID[&jobId=] \u00b7 kill?account= \u00b7 keepalive?account=&placeId=&enabled=true \u00b7 field?account=&key=[&value=] \u00b7 cookie?account=. Send the password as the X-Api-Password header or ?password=.', c: 'custom', html: () => ctl.btn(`${icon('copy')}Copy`, 'data-act="api-copy"') },
-      ] },
     ] },
     { area: 'Data', icon: 'layers', secs: [
       { id: 'data', title: 'Data', rows: [
@@ -442,7 +423,44 @@ function spyToc() {
   $$('#set-toc .toc-s').forEach((b) => b.classList.toggle('on', !!sec && b.dataset.jump === sec.id));
 }
 $('#tab-settings').addEventListener('scroll', () => requestAnimationFrame(spyToc), { passive: true });
-$('#settings-search').addEventListener('input', () => { applySetFilter(); spyToc(); });
+$('#settings-search').addEventListener('input', () => { applySetFilter(); spyToc(); paintQuickSet(); });
+
+// ---------------------------------------------------------------- type to set: "fps 10", "rejoin off", "texture lowest"
+function quickSetNow() {
+  const q = ($('#settings-search') || {}).value || '';
+  return window.QuickSet ? window.QuickSet.parseQuickSet(q, [...ROWS.values()]) : null;
+}
+function paintQuickSet() {
+  const hint = $('#qs-hint');
+  if (!hint) return;
+  const r = quickSetNow();
+  hint.hidden = !r;
+  if (!r) return;
+  hint.classList.toggle('bad', !!r.error);
+  hint.innerHTML = r.error ? esc(r.error) : `<kbd>Enter</kbd> sets <b>${esc(r.row.t)}</b> to <b>${esc(r.show)}</b>`;
+}
+$('#settings-search').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const r = quickSetNow();
+  if (!r) return;
+  e.preventDefault();
+  if (r.error) { toast('warn', r.error); return; }
+  const row = r.row;
+  if (row.c === 'togglenum' && r.value > 0) store.set('last.' + row.k, r.value);
+  saveSetting(row.set ? row.set(r.value) : nested(row.k, r.value));
+  sfx('switch');
+  toast('ok', `${row.t}: ${r.show}`);
+  const box = $('#settings-search');
+  box.value = '';
+  applySetFilter(); paintQuickSet();
+  // show the row that changed
+  const el = $(`#settings-form [data-row="${row.id}"]`);
+  if (el) {
+    const tab = $('#tab-settings');
+    tab.scrollTo({ top: tab.scrollTop + el.getBoundingClientRect().top - tab.getBoundingClientRect().top - 80, behavior: 'smooth' });
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  }
+});
 $('#set-side').addEventListener('click', (e) => {
   const m = e.target.closest('[data-setmode]');
   if (m) { SET.mode = m.dataset.setmode; SET.goal = SET.mode === 'goals' ? (SET.goal || 'more') : ''; pickPill(m.parentElement, SET.mode); buildSettings(); return; }

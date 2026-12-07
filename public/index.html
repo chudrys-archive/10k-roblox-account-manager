@@ -203,8 +203,8 @@
     <section id="tab-settings" class="tab tab-set">
       <div class="set-layout">
         <aside class="set-side" id="set-side">
-          <div class="search set-search"><svg class="i" data-icon="search"></svg><input id="settings-search" type="search" placeholder="Search settings..." autocomplete="off"></div>
-          <div class="pills set-mode"><button type="button" data-setmode="areas" data-v="areas" class="on">Areas</button><button type="button" data-setmode="goals" data-v="goals">Goals</button><i class="pill-ind"></i></div>
+          <div class="search set-search"><svg class="i" data-icon="search"></svg><input id="settings-search" type="search" placeholder="Search, or type: fps 10" autocomplete="off" spellcheck="false"></div>
+          <div class="qs-hint" id="qs-hint" hidden></div>
           <nav id="set-toc" class="set-toc"></nav>
           <div class="set-saved" id="set-saved"><svg class="i" data-icon="check"></svg>Saved</div>
         </aside>
@@ -260,6 +260,7 @@
 
 <div id="toasts"></div>
 <script src="/app.js"></script>
+<script src="/quickset.js"></script>
 <script src="/settings.js"></script>
 </body>
 </html>
