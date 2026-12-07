@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.6.0:** Monitor redesigned: one row per client with its memory line, a 24-hour strip per account showing when it ran and where it dropped, and a plain list of recent runs. Tile and Close all moved to the page header.
+
 **v9.5.3:** Recent runs: the reason follows the result without a stray gap.
 
 **v9.5.2:** Fixes two false reconnects: a client in a lobby server could show no network connection (Roblox's newer transport) and was restarted. A client whose log is read is now only restarted for a missing connection when its window shows a disconnect or error dialog. Recent runs read as short times with a status light instead of red text.

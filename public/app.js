@@ -236,13 +236,16 @@ function launchInput() { return { input: $('#launch-input').value.trim(), jobId:
 
 // ============================================================ tabs
 let settingsSec = ''; // declared before showTab: the first showTab call runs while the script loads
+// Monitor run history, refreshed at most every 15 s (declared here because showTab reads it).
+let runsAt = 0;
+let runsCache = [];
 function showTab(name) {
   const asPerf = name === 'performance';
   if (asPerf) { name = 'settings'; settingsSec = 'Performance'; }
   $$('.nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === (asPerf ? 'performance' : name)));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + name));
   store.set('tab.v2', asPerf ? 'settings' : name);
-  if (name === 'clients' && S && !S.locked) { renderHealth(); renderFleet(); }
+  if (name === 'clients' && S && !S.locked) { renderHealth(); renderFleet(); runsAt = 0; renderRuns(); }
   if (name === 'home' && S && !S.locked) renderHome();
   if (name === 'play' && S && !S.locked) renderPlay();
   if (name === 'servers' && S && !S.locked) { // open on the game picked on Play, so there is nothing to type
@@ -485,7 +488,7 @@ function renderHealth() {
   const multi = S.settings.multiInstance && S.launcher.multi && S.launcher.multi.wanted ? S.launcher.multi : null;
   const exe = S.executor && S.executor.enabled ? S.executor : null;
   const cells = [
-    cell(S.runs && S.runs.build && S.runs.build.changed ? 'warn' : '', 'Clients', f.clients || 0, [S.launcher.queued.length ? `${S.launcher.queued.length} queued` : '', S.launcher.unknown.length ? `${S.launcher.unknown.length} not started here` : '', S.runs && S.runs.exits ? `${S.runs.exits} unplanned exit${S.runs.exits === 1 ? '' : 's'} in 24 h` : ''].filter(Boolean).join(' \u00b7 ') || 'running now',
+    cell(S.runs && S.runs.build && S.runs.build.changed ? 'warn' : '', 'Clients', f.clients || 0, [S.launcher.queued.length ? `${S.launcher.queued.length} queued` : '', S.launcher.unknown.length ? `${S.launcher.unknown.length} not started here` : ''].filter(Boolean).join(' \u00b7 ') || 'running now',
       S.runs && S.runs.build && S.runs.build.changed ? `Roblox build changed from ${S.runs.build.previous} to ${S.runs.build.current}. Memory baselines from earlier runs may not apply.` : (S.runs && S.runs.build && S.runs.build.current ? `Roblox build ${S.runs.build.current}` : '')),
     cell(free == null ? '' : lvl, 'Free commit', free == null ? '\u2014' : `${free.toFixed(1)} GB`,
       free == null ? 'no reading yet' : `${f.limitGB ? `of ${f.limitGB.toFixed(0)} GB` : 'limit unknown'}${stale ? ' (stale)' : ''}${f.room != null ? ` \u00b7 room for ${f.room} more` : ''}`,
@@ -532,46 +535,66 @@ function errCell(er) {
   return '<td class="ev err-text" title="' + esc(er ? er.msg : '') + '">' + (er ? esc(fmtAgo(er.t)) + ' \u00b7 ' + esc(er.msg) : '<span class="muted">none</span>') + '</td>';
 }
 
+// Monitor: one rack unit per client. Status light, name and where it is, a memory line, then three figures.
 function renderFleet() {
   const now = Date.now();
   const rows = [];
   const running = new Set();
   const nm = (id) => { const a = accById(id); return a ? nameOf(a) : String(id); };
+  const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '');
+  const fig = (label, value, cls = '', title = '') => `<div class="ru-fig ${cls}" title="${esc(title || label)}"><b>${value}</b></div>`;
   const insts = [...S.launcher.instances].sort((a, b) => nm(a.accountId).localeCompare(nm(b.accountId)));
   for (const i of insts) {
     running.add(i.accountId);
     const g = i.growth || {};
-    const ev = S.lastEvents && S.lastEvents[i.accountId];
     const er = S.lastErrors && S.lastErrors[i.accountId];
     const cls = STATE_CLASS[i.state] || '';
-    const rate = g.mbPerMin == null ? '<span class="muted">measuring</span>' : `${g.mbPerMin >= 0 ? '+' : ''}${g.mbPerMin.toFixed(0)} MB/min`;
-    rows.push(`<tr data-acc="${esc(i.accountId)}"><td class="fl-name">${esc(nm(i.accountId))}</td>` +
-      `<td><span class="st ${cls}"><span class="dot ${cls}"></span>${esc(i.stateLabel || i.state || '')}</span></td>` +
-      `<td class="num">${fmtDur(now - i.startedAt)}</td><td class="num">${fmtGB(i.privMB)}</td>` +
-      cpuCell(i) +
-      `<td class="num">${rate}${g.trend && g.trend !== 'unknown' ? ` <span class="muted small">${esc(g.trendLabel)}</span>` : ''}</td>` +
-      `<td>${spark(g.spark, g.trend)}</td>` +
-      `<td class="ev" title="${esc(ev ? ev.msg : '')}">${ev ? `${esc(fmtAgo(ev.t))} \u00b7 ${esc(ev.msg)}` : '<span class="muted">\u2014</span>'}</td>` + errCell(er) + '</tr>');
+    const place = placeName(i.target && i.target.label);
+    const recentErr = er && er.t >= (i.startedAt || 0);
+    const where = recentErr
+      ? `<span class="ru-err" title="${esc(er.msg)}">${esc(fmtAgo(er.t))}: ${esc(er.msg)}</span>`
+      : `${esc(cap(i.stateLabel || i.state || ''))}${place ? ` <span class="sep">·</span> ${esc(place)}` : ''}`;
+    const climbing = g.trend === 'climbing';
+    const cpu = i.cpuHidden ? fig('CPU', '–', 'dim', 'Windows does not report this client\'s CPU time')
+      : i.cpuPct == null ? fig('CPU', '–', 'dim', 'Measuring')
+        : fig('CPU', `${i.cpuPct.toFixed(1)}%`, '', i.capped ? `Held to ${i.capped}% of the whole PC by the CPU cap` : '');
+    rows.push(`<div class="ru" data-acc="${esc(i.accountId)}" tabindex="0">` +
+      `<span class="dot ${cls}"></span>` +
+      `<div class="ru-id"><b>${esc(nm(i.accountId))}</b><span class="ru-where">${where}</span></div>` +
+      `<div class="ru-graph" title="${g.mbPerMin == null ? 'Memory over the last minutes' : `Memory ${g.mbPerMin >= 0 ? '+' : ''}${g.mbPerMin.toFixed(0)} MB/min, ${esc(g.trendLabel || '')}`}">${sparkArea(g.spark, g.trend)}</div>` +
+      fig('Uptime', fmtDur(now - i.startedAt)) +
+      fig('Memory', fmtGB(i.privMB), climbing ? 'warn' : '', climbing ? `Climbing ${g.mbPerMin.toFixed(0)} MB/min` : '') +
+      cpu + icon('chevron') + '</div>');
   }
   for (const a of S.accounts) {
     if (!a.keepAlive.enabled || running.has(a.id)) continue;
-    const ws = S.watchdog[a.id] && S.watchdog[a.id].status;
+    const w = S.watchdog[a.id] || {};
+    const ws = w.status;
     const cls = WATCH_CLASS[ws] || 'warn';
-    const ev = S.lastEvents && S.lastEvents[a.id];
-    const er = S.lastErrors && S.lastErrors[a.id];
-    rows.push(`<tr data-acc="${esc(a.id)}"><td class="fl-name">${esc(nameOf(a))}</td>` +
-      `<td><span class="st ${cls}"><span class="dot ${cls}"></span>${esc(ws === 'waiting' || !ws ? 'reconnecting soon' : ws === 'launching' ? 'reconnecting' : ws)}</span></td>` +
-      `<td class="num muted">\u2014</td><td class="num muted">\u2014</td><td class="num muted">\u2014</td><td class="num muted">\u2014</td><td></td>` +
-      `<td class="ev" title="${esc(ev ? ev.msg : '')}">${ev ? `${esc(fmtAgo(ev.t))} \u00b7 ${esc(ev.msg)}` : '<span class="muted">\u2014</span>'}</td>` + errCell(er) + '</tr>');
+    const label = ws === 'launching' ? 'Reconnecting now' : ws === 'waiting' || !ws ? 'Reconnecting soon' : cap(ws);
+    const note = w.issue || w.msg || '';
+    rows.push(`<div class="ru idle" data-acc="${esc(a.id)}" tabindex="0">` +
+      `<span class="dot ${cls}"></span>` +
+      `<div class="ru-id"><b>${esc(nameOf(a))}</b><span class="ru-where">${esc(label)}${w.nextAttemptAt > now ? ` <span class="sep">·</span> in ${esc(fmtIn(w.nextAttemptAt))}` : ''}</span></div>` +
+      `<div class="ru-graph ru-note" title="${esc(note)}">${esc(note)}</div>` +
+      fig('Uptime', '–', 'dim') + fig('Memory', '–', 'dim') + fig('CPU', '–', 'dim') + icon('chevron') + '</div>');
   }
-  setHtml('#fleet-body', rows.join(''));
+  const head = '<div class="ru head"><span></span><span>Client</span><span>Memory, last minutes</span><span>Uptime</span><span>Memory</span><span>CPU</span><span></span></div>';
+  setHtml('#fleet-body', rows.length ? head + rows.join('') : '');
   $('#fleet-empty').classList.toggle('hidden', rows.length > 0);
-  setHtml('#fleet-sub', insts.length ? ` \u00b7 ${insts.length} running` : '');
+  const waiting = rows.length - insts.length;
+  setHtml('#fleet-sub', [insts.length ? `${insts.length} running` : '', waiting ? `${waiting} reconnecting` : ''].filter(Boolean).join(' · '));
+  renderTimeline();
 }
 $('#fleet-body').addEventListener('click', (e) => {
-  const tr = e.target.closest('tr[data-acc]');
-  if (tr) openDetails(tr.dataset.acc);
+  const r = e.target.closest('[data-acc]');
+  if (r) openDetails(r.dataset.acc);
 });
+$('#fleet-body').addEventListener('keydown', (e) => {
+  const r = e.key === 'Enter' && e.target.closest('[data-acc]');
+  if (r) openDetails(r.dataset.acc);
+});
+
 $('#health').addEventListener('click', (e) => {
   if (e.target.closest('#fleet-resume')) run(() => call('/ui/captcha-guard/resume', {}));
   if (e.target.closest('#fleet-multi')) run(async () => { await call('/ui/multi', {}); toast('ok', 'Checked the multi-client lock'); });
@@ -2281,18 +2304,69 @@ $('#log-export').addEventListener('click', () => {
   toast('ok', 'Exported ' + lines.length + ' lines');
 });
 
-// ============================================================ recent runs (Clients page)
-let runsAt = 0;
+// ============================================================ recent runs and the 24-hour timeline (Monitor)
+const RUN_KIND = { closed: 'Closed', disconnected: 'Dropped', exited: 'Crashed' };
+const runDot = (k) => (k === 'closed' ? '' : k === 'disconnected' ? 'warn' : 'err');
+const runDur = (ms) => (ms >= 3600e3 ? `${Math.floor(ms / 3600e3)} h ${Math.round((ms % 3600e3) / 60e3)} min` : `${Math.max(1, Math.round(ms / 60e3))} min`);
 async function renderRuns() {
   if (Date.now() - runsAt < 15000) return;
   runsAt = Date.now();
   try {
-    const r = await call('/ui/runs?limit=12');
+    const r = await call('/ui/runs?limit=300');
+    runsCache = r.runs || [];
     const nm = (id) => { const a = accById(id); return a ? nameOf(a) : String(id); };
-    const dur = (ms) => (ms >= 3600e3 ? (ms / 3600e3).toFixed(1) + ' h' : Math.max(1, Math.round(ms / 60e3)) + ' min');
-    const kind = { closed: 'closed on purpose', disconnected: 'dropped', exited: 'exited unexpectedly' };
-    $('#runs-body').innerHTML = r.runs.length ? r.runs.map((x) => '<tr><td>' + esc(x.username || nm(x.accountId)) + '</td><td class="num">' + runWhen(x.endedAt) + '</td><td class="num">' + dur(x.uptimeMs) + '</td><td class="num">' + (x.peakPrivMB ? (x.peakPrivMB / 1024).toFixed(2) + ' GB' : '') + '</td><td class="run-end"><i class="dot ' + (x.kind === 'closed' ? '' : x.kind === 'disconnected' ? 'warn' : 'err') + '"></i>' + esc(kind[x.kind] || x.kind) + (x.kind === 'closed' ? '' : '<span class="muted">: ' + esc(x.reason) + '</span>') + '</td></tr>').join('') : '<tr><td colspan="5" class="muted">No finished runs recorded yet.</td></tr>';
+    const list = runsCache.slice(0, 8);
+    setHtml('#runs-body', list.length ? list.map((x) => `<div class="rr">` +
+      `<span class="rr-when">${runWhen(x.endedAt)}</span>` +
+      `<span class="rr-name">${esc(x.username || nm(x.accountId))}</span>` +
+      `<span class="rr-end"><i class="dot ${runDot(x.kind)}"></i><b>${esc(RUN_KIND[x.kind] || x.kind)}</b>${x.kind === 'closed' ? '' : `<span>${esc(x.reason)}</span>`}</span>` +
+      `<span class="rr-num" title="How long it ran">${runDur(x.uptimeMs)}</span>` +
+      `<span class="rr-num" title="Peak private memory">${x.peakPrivMB ? (x.peakPrivMB / 1024).toFixed(2) + ' GB' : ''}</span></div>`).join('')
+      : '<div class="mon-empty">No finished runs yet. When a client closes or drops, it shows up here.</div>');
+    renderTimeline();
   } catch { /* shown on next refresh */ }
+}
+// One track per account over the last 24 hours: a bar while a client ran, a tick where it ended.
+function renderTimeline() {
+  const box = $('#timeline');
+  if (!box || !S) return;
+  const now = Math.floor(Date.now() / 60000) * 60000; // a minute step keeps the markup stable between seconds
+  const from = now - 24 * 3600e3;
+  const span = now - from;
+  const pct = (t) => (((Math.max(from, Math.min(now, t)) - from) / span) * 100).toFixed(3);
+  const nm = (id) => { const a = accById(id); return a ? nameOf(a) : String(id); };
+  const tracks = new Map();
+  const track = (id) => { if (!tracks.has(id)) tracks.set(id, { segs: [], first: Infinity, drops: 0 }); return tracks.get(id); };
+  for (const x of runsCache) {
+    if (x.endedAt < from) continue;
+    const start = x.startedAt || x.endedAt - (x.uptimeMs || 0);
+    const t = track(x.accountId);
+    t.segs.push({ a: start, b: x.endedAt, kind: x.kind, tip: `${runWhen(start)} to ${runWhen(x.endedAt)} · ${RUN_KIND[x.kind] || x.kind}${x.kind === 'closed' ? '' : `: ${x.reason}`}` });
+    t.first = Math.min(t.first, start);
+    if (x.kind !== 'closed') t.drops++;
+  }
+  for (const i of S.launcher.instances) {
+    const t = track(i.accountId);
+    t.segs.push({ a: i.startedAt, b: now, live: true, tip: `${runWhen(i.startedAt)} to now · running` });
+    t.first = Math.min(t.first, i.startedAt);
+  }
+  if (!tracks.size) { setHtml('#timeline', '<div class="mon-empty">Runs from the last 24 hours show up here.</div>'); setHtml('#tl-sub', ''); return; }
+  let drops = 0;
+  const idle = runsCache.filter((x) => x.endedAt >= from && x.kind !== 'closed' && /idle/i.test(x.reason || '')).length;
+  const rows = [...tracks.entries()].sort((p, q) => nm(p[0]).localeCompare(nm(q[0]))).map(([id, t]) => {
+    drops += t.drops;
+    const seen = Math.max(1, now - Math.max(from, t.first));
+    let up = 0;
+    for (const g of t.segs) up += Math.max(0, Math.min(now, g.b) - Math.max(from, g.a));
+    const upPct = Math.min(100, Math.round((up / seen) * 100));
+    const bars = t.segs.map((g) => `<i class="seg${g.live ? ' live' : ''}" style="left:${pct(g.a)}%;width:max(2px,calc(${pct(g.b)}% - ${pct(g.a)}%))" title="${esc(g.tip)}"></i>` +
+      (g.live ? '' : `<i class="tick ${runDot(g.kind)}" style="left:${pct(g.b)}%" title="${esc(g.tip)}"></i>`)).join('');
+    return `<div class="tl-row"><span class="tl-name">${esc(nm(id))}</span><div class="tl-track">${bars}</div>` +
+      `<span class="tl-fig" title="Share of the time it ran since its first run in this window">${upPct}% up<small>${t.drops} drop${t.drops === 1 ? '' : 's'}</small></span></div>`;
+  });
+  const axis = [24, 18, 12, 6].map((h) => `<span style="left:${pct(now - h * 3600e3)}%">${new Date(now - h * 3600e3).toLocaleTimeString([], { hour: 'numeric' })}</span>`).join('') + '<span class="now" style="left:100%">Now</span>';
+  setHtml('#timeline', rows.join('') + `<div class="tl-row tl-axis"><span class="tl-name"></span><div class="tl-track">${axis}</div><span class="tl-fig"></span></div>`);
+  setHtml('#tl-sub', `${drops} drop${drops === 1 ? '' : 's'}${idle ? `, ${idle === drops ? 'all' : idle} idle kick${idle === 1 && idle !== drops ? '' : 's'}` : ''}`);
 }
 setInterval(() => { if (S && !S.locked && $('#tab-clients').classList.contains('active')) renderRuns(); }, 5000);
 

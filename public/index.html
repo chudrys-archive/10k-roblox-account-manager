@@ -97,26 +97,28 @@
 
     <!-- CLIENTS -->
     <section id="tab-clients" class="tab">
-      <div class="page-head"><div class="ph-text"><h1>Monitor</h1><span class="sub">Every running client, live.</span></div></div>
-      <div class="health" id="health"></div>
-      <div class="preflight" id="preflight"></div>
-      <div class="panel fleet">
-        <div class="toolbar">
-          <b>Running now</b><span class="muted small" id="fleet-sub"></span><span class="spacer"></span>
+      <div class="page-head"><div class="ph-text"><h1>Monitor</h1><span class="sub">Every running client, live.</span></div><div class="spacer"></div>
+        <div class="mon-actions">
           <button class="btn sm" hidden id="fleet-snap" title="Record handles, GDI/USER objects, threads and memory pools for every client. A second snapshot shows the change per minute"><svg class="i" data-icon="cpu"></svg>Snapshot</button>
           <button class="btn sm" hidden id="fleet-map" title="Walk every client's address space and total the committed memory by kind (private, image, mapped) and protection. A second map shows the change per minute"><svg class="i" data-icon="layers"></svg>Memory map</button>
           <button class="btn sm" id="fleet-tile" title="Arrange the Roblox windows in a grid"><svg class="i" data-icon="grid"></svg>Tile</button>
           <button class="btn sm danger" id="fleet-close" title="Close every client, one at a time"><svg class="i" data-icon="stop"></svg>Close all</button>
-        </div>
-        <div class="fleet-scroll">
-          <table class="fleet-table">
-            <thead><tr><th>Account</th><th>State</th><th>Uptime</th><th>Private memory</th><th>CPU</th><th>Growth</th><th>History</th><th>Last event</th><th>Last error</th></tr></thead>
-            <tbody id="fleet-body"></tbody>
-          </table>
-          <div class="snap hidden" id="fleet-snapout"></div>
-          <div class="fleet-empty hidden" id="fleet-empty"><div class="empty-art"><svg class="i" data-icon="monitor"></svg></div><b>No clients running</b><p>Launch an account and it appears here with live memory use and growth. Auto reconnect accounts waiting to rejoin show up here too.</p><button class="btn primary" type="button" data-goto="play"><svg class="i" data-icon="play"></svg>Go to Play</button></div>
-          <div class="runs"><div class="runs-h">Recent runs</div><table class="fleet-table"><thead><tr><th>Account</th><th>Ended</th><th>Ran for</th><th>Peak private memory</th><th>How it ended</th></tr></thead><tbody id="runs-body"></tbody></table></div>
-        </div>
+        </div></div>
+      <div class="health" id="health"></div>
+      <div class="preflight" id="preflight"></div>
+      <div class="mon-sec">
+        <div class="mon-h"><h2>Running now</h2><span class="mon-sub" id="fleet-sub"></span></div>
+        <div class="rack" id="fleet-body"></div>
+        <div class="snap hidden" id="fleet-snapout"></div>
+        <div class="fleet-empty hidden" id="fleet-empty"><div class="empty-art"><svg class="i" data-icon="monitor"></svg></div><b>No clients running</b><p>Launch an account and it appears here with live memory use. Auto reconnect accounts waiting to rejoin show up here too.</p><button class="btn primary" type="button" data-goto="play"><svg class="i" data-icon="play"></svg>Go to Play</button></div>
+      </div>
+      <div class="mon-sec">
+        <div class="mon-h"><h2>Last 24 hours</h2><span class="mon-sub" id="tl-sub"></span></div>
+        <div class="timeline" id="timeline"></div>
+      </div>
+      <div class="mon-sec">
+        <div class="mon-h"><h2>Recent runs</h2></div>
+        <div class="runlist" id="runs-body"></div>
       </div>
     </section>
 
