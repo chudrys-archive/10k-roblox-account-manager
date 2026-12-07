@@ -1218,3 +1218,111 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
 #btn-fav-add { flex: 0 0 44px; }
 .hc-act .hc-stop { flex: 0 0 32px; color: var(--err, #f87171); }
 .hc-act .hc-stop:hover { background: color-mix(in srgb, var(--err, #f87171) 14%, transparent); }
+
+/* =====================================================================================================
+   9.2: Glass. Soft slate background with a few faint stars, frosted panels with a bright rim, pills everywhere.
+   Light on the GPU: only the floating nav, menus and dialogs blur what is behind them; panels are plain translucent fills.
+   Ready-made themes (data-skin) keep their own colours.
+   ===================================================================================================== */
+:root:not([data-skin])[data-theme="dark"], :root:not([data-skin]):not([data-theme]) {
+  --bg: #1f2227;
+  --surface: rgba(255, 255, 255, .055); --surface2: rgba(255, 255, 255, .075); --surface3: rgba(255, 255, 255, .12);
+  --line: rgba(255, 255, 255, .09); --line2: rgba(255, 255, 255, .16);
+  --text: #f2f4f7; --text2: #b9bec8; --muted: #858b96;
+  --sel: rgba(255, 255, 255, .06);
+  --rim: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px rgba(255, 255, 255, .07);
+  --lift: 0 10px 30px -12px rgba(0, 0, 0, .55);
+  --glass-strong: rgba(48, 52, 60, .72);
+}
+:root:not([data-skin])[data-theme="light"] {
+  --bg: #e7e9ee;
+  --surface: rgba(255, 255, 255, .62); --surface2: rgba(255, 255, 255, .78); --surface3: rgba(255, 255, 255, .95);
+  --line: rgba(20, 30, 50, .08); --line2: rgba(20, 30, 50, .15);
+  --sel: rgba(20, 30, 50, .05);
+  --rim: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 1px rgba(255, 255, 255, .5);
+  --lift: 0 12px 30px -14px rgba(30, 40, 70, .28);
+  --glass-strong: rgba(250, 251, 253, .78);
+}
+:root:not([data-skin]) { --r-sm: 11px; --r: 15px; --r-lg: 24px; }
+:root:not([data-skin])[data-corners="square"] { --r-sm: 0; --r: 0; --r-lg: 0; --pill: 0; }
+:root:not([data-skin])[data-corners="soft"] { --r-sm: 6px; --r: 8px; --r-lg: 12px; }
+
+/* background: two soft light pools and a sparse field of stars that slowly breathe */
+:root:not([data-skin]) body {
+  background:
+    radial-gradient(1200px 700px at 15% -10%, rgba(255, 255, 255, .07), transparent 60%),
+    radial-gradient(900px 600px at 100% 110%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 60%),
+    var(--bg);
+}
+:root:not([data-skin]) body::after {
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .55;
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, .7), transparent 60%),
+    radial-gradient(1px 1px at 68% 9%, rgba(255, 255, 255, .55), transparent 60%),
+    radial-gradient(1.4px 1.4px at 84% 42%, rgba(255, 255, 255, .6), transparent 60%),
+    radial-gradient(1px 1px at 31% 63%, rgba(255, 255, 255, .45), transparent 60%),
+    radial-gradient(1.2px 1.2px at 52% 86%, rgba(255, 255, 255, .5), transparent 60%),
+    radial-gradient(1px 1px at 93% 77%, rgba(255, 255, 255, .4), transparent 60%),
+    radial-gradient(1px 1px at 6% 91%, rgba(255, 255, 255, .45), transparent 60%);
+  background-size: 640px 520px;
+  animation: twinkle 7s ease-in-out infinite alternate;
+}
+:root:not([data-skin])[data-theme="light"] body::after { display: none; }
+@keyframes twinkle { from { opacity: .35; } to { opacity: .7; } }
+:root:not([data-skin]) .shell { position: relative; z-index: 1; }
+:root:not([data-skin]) .topbar, :root:not([data-skin]) main { background: transparent; }
+
+/* frosted surfaces: translucent fill, bright top rim, soft lift */
+:root:not([data-skin]) :is(.panel, .card, .logbox, .hist, .steps, .pf, .game-preview, .hcard, .rows, .pcard, .health, .stats, .table-wrap, .hbar) {
+  background: var(--surface); border-color: var(--line); box-shadow: var(--rim), var(--lift);
+}
+:root:not([data-skin]) .table-wrap { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+:root:not([data-skin]) th { background: transparent; }
+:root:not([data-skin]) .hcard:hover, :root:not([data-skin]) .pcard:hover { border-color: var(--line2); box-shadow: var(--rim), 0 16px 36px -14px rgba(0, 0, 0, .6); }
+:root:not([data-skin]) .hcard { padding: 16px; }
+
+/* controls are pills with a rim */
+:root:not([data-skin]) :is(input, select, textarea, input.tx, .numbox input, div.sel select) { background: rgba(0, 0, 0, .16); border-color: var(--line2); }
+:root:not([data-skin])[data-theme="light"] :is(input, select, textarea, input.tx, .numbox input, div.sel select) { background: rgba(255, 255, 255, .7); }
+:root:not([data-skin]) :is(.search input, .set-search input, #launch-input, #srv-place, #play-filter, #filter) { border-radius: var(--pill); }
+:root:not([data-skin]) .btn { border-radius: var(--pill); background: var(--surface2); border-color: var(--line2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); padding-left: 15px; padding-right: 15px; }
+:root:not([data-skin]) .btn.sm { padding-left: 12px; padding-right: 12px; }
+:root:not([data-skin]) .btn.icon { padding: 7px; }
+:root:not([data-skin]) .btn.sm.icon { padding: 5px; }
+:root:not([data-skin]) .btn:hover { background: var(--surface3); }
+:root:not([data-skin]) .btn.ghost { background: none; border-color: transparent; box-shadow: none; }
+:root:not([data-skin]) .btn.primary {
+  background: color-mix(in srgb, var(--accent) 82%, transparent); border-color: color-mix(in srgb, var(--accent) 60%, white 20%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 8px 22px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+:root:not([data-skin]) .pick { border-radius: var(--pill); background: var(--surface); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+:root:not([data-skin]) .pick.on { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+:root:not([data-skin]) .pills, :root:not([data-skin]) .chip, :root:not([data-skin]) .hc-tag { box-shadow: inset 0 0 0 1px var(--line); }
+:root:not([data-skin]) .pills .pill-ind { background: var(--surface3); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 2px 6px rgba(0, 0, 0, .25); }
+:root:not([data-skin]) .tg i { box-shadow: inset 0 0 0 1px var(--line2); }
+
+/* the floating nav is real glass */
+:root:not([data-skin]) .nav {
+  background: var(--glass-strong); border-color: var(--line2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: var(--rim), 0 12px 30px -10px rgba(0, 0, 0, .55);
+}
+:root:not([data-skin]) .nav .nav-ind {
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 18px -4px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+:root:not([data-skin]) .nav button.active { color: var(--text); }
+
+/* menus, dialogs, toasts, selection bar, palette: glass too */
+:root:not([data-skin]) :is(.dialog, .menu, .toast, .selbar, .palette) {
+  background: var(--glass-strong); border: 1px solid var(--line2); border-radius: var(--r-lg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: var(--rim), 0 24px 60px -16px rgba(0, 0, 0, .6);
+}
+:root:not([data-skin]) .selbar { border-radius: var(--pill); color: var(--text); }
+:root:not([data-skin]) .overlay { background: rgba(10, 12, 16, .35); }
+
+/* motion: hover lift is a touch softer and longer */
+:root:not([data-skin]) :is(.hcard, .pcard, .pick) { transition: transform var(--t-slow) var(--ease-out), border-color var(--t) var(--ease-out), box-shadow var(--t-slow) var(--ease-out), background-color var(--t) var(--ease-out); }
+:root:not([data-skin]) .hcard:hover { transform: translateY(-2px); }
+:root[data-motion="off"] body::after { animation: none; }
