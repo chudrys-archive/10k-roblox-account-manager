@@ -43,3 +43,17 @@ test('text settings keep spaces', () => {
   assert.strictEqual(r.row.id, 'args');
   assert.strictEqual(r.value, '--a b');
 });
+
+test('a row can read its own values, and the row that understands the value wins', () => {
+  const rows2 = [
+    { id: 'winstart', t: 'Start with Windows', c: 'toggle', k: 'startWithWindows' },
+    { id: 'tiny', t: 'Start clients tiny', al: 'window size small windows', c: 'toggle', set: () => ({}),
+      parse: (v) => { const m = /^(\d+)x(\d+)$/.exec(v); return m ? { value: { w: +m[1], h: +m[2] }, show: `${m[1]} × ${m[2]}` } : null; } },
+  ];
+  let r = parseQuickSet('window 320x240', rows2);
+  assert.strictEqual(r.row.id, 'tiny'); assert.deepStrictEqual(r.value, { w: 320, h: 240 });
+  r = parseQuickSet('window size 400x300', rows2);
+  assert.strictEqual(r.row.id, 'tiny');
+  r = parseQuickSet('start with windows on', rows2);
+  assert.strictEqual(r.row.id, 'winstart'); assert.strictEqual(r.value, true);
+});

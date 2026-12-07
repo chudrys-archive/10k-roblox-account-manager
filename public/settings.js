@@ -76,7 +76,9 @@ function rowsSchema() {
           html: () => ctl.btn(`${icon('edit')}Edit`, 'data-act="fflags"') + (st.customFFlags ? '<span class="tag on">set</span>' : '') },
         { sub: 'When a client starts' },
         { id: 'minlaunch', t: 'Minimize on launch', d: 'Each client minimizes once it reaches a game, without stealing your focus.', goals: ['more'], c: 'toggle', k: 'minimizeOnLaunch' },
-        { id: 'tiny', t: 'Start clients tiny', d: 'Each new client goes to a 320 by 240 window once it opens. Clients you maximize keep their size.', goals: ['more', 'memory'], c: 'toggle', get: () => Number(st.windowWidth) > 0, set: (v) => ({ windowWidth: v ? 320 : 0, windowHeight: v ? 240 : 0 }) },
+        { id: 'tiny', t: 'Start clients tiny', al: 'window size small windows', d: 'Each new client goes to a 320 by 240 window once it opens (type "window 400x300" for another size). Clients you maximize keep their size.', goals: ['more', 'memory'], c: 'toggle', get: () => Number(st.windowWidth) > 0,
+          parse: (v) => { const m = /^(\d{2,4})\s*[x×*]\s*(\d{2,4})$/.exec(v); if (!m) return null; const w = Math.min(3840, Math.max(160, +m[1])); const h = Math.min(2160, Math.max(120, +m[2])); return { value: { w, h }, show: `${w} × ${h}` }; },
+          set: (v) => (v && typeof v === 'object' ? { windowWidth: v.w, windowHeight: v.h } : { windowWidth: v ? 320 : 0, windowHeight: v ? 240 : 0 }) },
         { id: 'mute', t: 'Mute clients on launch', d: 'Each client is muted. Unmute one in the Windows volume mixer, or from its menu.', c: 'toggle', get: () => st.muteMode !== 'none', set: (v) => ({ muteMode: v ? 'all' : 'none' }) },
       ] },
       { id: 'cpumem', title: 'CPU and memory', rows: [

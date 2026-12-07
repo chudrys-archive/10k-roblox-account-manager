@@ -8,25 +8,29 @@
   const clamp = (n, o = {}) => Math.min(o.max ?? Infinity, Math.max(o.min ?? -Infinity, n));
   const words = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim().split(' ').filter(Boolean);
 
-  function findRow(name, rows) {
+  /** Rows whose name, id or aliases contain every typed word (as word starts), best match first. */
+  function findRows(name, rows) {
     const want = words(name);
-    if (!want.length) return null;
-    let best = null; let bestScore = -1;
+    if (!want.length) return [];
+    const out = [];
     for (const r of rows) {
       if (!r || !r.id || !KINDS.has(r.c) || !(r.k || r.set)) continue;
       const hay = words([r.t, r.id, r.al || '', r.k || ''].join(' '));
       if (!want.every((w) => hay.some((h) => h.startsWith(w)))) continue;
       const title = words(r.t).join(' ');
       const joined = want.join(' ');
-      const score = (r.id === joined || (r.al || '').split(' ').includes(joined) ? 100 : 0) + (title.startsWith(joined) ? 50 : 0) + (title === joined ? 50 : 0) - title.length / 100;
-      if (score > bestScore) { best = r; bestScore = score; }
+      const exactWord = want.every((w) => hay.includes(w)) ? 20 : 0; // "window" is a word of "window size", only a prefix of "windows"
+      const score = (r.id === joined || (r.al || '').split(' ').includes(joined) ? 100 : 0) + (title.startsWith(joined) ? 50 : 0) + (title === joined ? 50 : 0) + exactWord - title.length / 100;
+      out.push({ r, score });
     }
-    return best;
+    return out.sort((a, b) => b.score - a.score).map((x) => x.r);
   }
+  function findRow(name, rows) { return findRows(name, rows)[0] || null; }
 
   function convert(r, raw) {
     const v = String(raw).trim();
     const lv = v.toLowerCase();
+    if (typeof r.parse === 'function') { const p = r.parse(lv); if (p) return p; } // a row can read its own values ("320x240")
     if (r.c === 'toggle') {
       if (ON.has(lv)) return { value: true, show: 'on' };
       if (OFF.has(lv)) return { value: false, show: 'off' };
@@ -59,11 +63,16 @@
     // the longest leading words that name a setting win; what is left is the value
     for (let i = parts.length - 1; i >= 1; i--) {
       if (!parts.slice(0, i).every((w) => /^[a-z0-9]/i.test(w))) continue; // "--flag" is a value, never part of a name
-      const row = findRow(parts.slice(0, i).join(' '), rows);
-      if (!row) continue;
       const rest = parts.slice(i);
-      if (row.c !== 'text' && rest.length > 1) continue;
-      return { row, ...convert(row, rest.join(' ')) };
+      // of the rows that fit the name, the first that understands the value wins ("window 320x240" is a size, not Start with Windows)
+      let first = null;
+      for (const row of findRows(parts.slice(0, i).join(' '), rows)) {
+        if (row.c !== 'text' && rest.length > 1) continue;
+        const res = { row, ...convert(row, rest.join(' ')) };
+        if (!res.error) return res;
+        if (!first) first = res;
+      }
+      if (first) return first;
     }
     return null;
   }
