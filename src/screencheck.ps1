@@ -3,7 +3,8 @@ param([Parameter(Mandatory = $true)][string]$Pids, [switch]$NoOcr)
 # For each pid: copy the Roblox window's on-screen pixels INTO MEMORY, reduce them to a 16x9 grayscale fingerprint and read the text
 # with Windows' built-in OCR. Nothing is ever written to disk: the bitmap and the PNG stream used by OCR live in memory and are
 # disposed before the next window. Output: one JSON line, an array of { pid, ok, covered, w, h, mean, fp, text, error }.
-# A window with another window on top of it is reported as covered and not read (its pixels would be someone else's).
+# A window with another window on top of it is asked to draw itself instead (PrintWindow); only if that gives nothing is it
+# reported as covered and not read (its screen pixels would be someone else's).
 $ErrorActionPreference = 'Stop'
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
@@ -34,6 +35,19 @@ public static class ScCap {
       if (hit == IntPtr.Zero || GetAncestor(hit, 2) != h) return 2;
     }
     return 0;
+  }
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+  // A covered window is asked to draw itself (PW_RENDERFULLCONTENT), so its own pixels are read, never the window on top.
+  // Returns null when it draws nothing (all one colour), e.g. on systems where the game cannot be captured this way.
+  public static Bitmap GrabWindow(IntPtr h, Rectangle rect) {
+    Bitmap bmp = new Bitmap(rect.Width, rect.Height);
+    bool ok;
+    using (Graphics g = Graphics.FromImage(bmp)) { IntPtr dc = g.GetHdc(); try { ok = PrintWindow(h, dc, 2); } finally { g.ReleaseHdc(dc); } }
+    if (!ok) { bmp.Dispose(); return null; }
+    Color first = bmp.GetPixel(rect.Width / 2, rect.Height / 2); bool same = true;
+    for (int i = 1; i < 8 && same; i++) { Color c = bmp.GetPixel(rect.Width * i / 9, rect.Height * ((i % 3) + 1) / 4); if (c.ToArgb() != first.ToArgb()) same = false; }
+    if (same) { bmp.Dispose(); return null; }
+    return bmp;
   }
   public static Bitmap Grab(Rectangle rect) {
     Bitmap bmp = new Bitmap(rect.Width, rect.Height);
@@ -113,8 +127,11 @@ foreach ($raw in ($Pids -split ',')) {
     $rect = [System.Drawing.Rectangle]::Empty
     $state = [ScCap]::Probe($h, [ref]$rect)
     if ($state -eq 1) { throw 'window minimized or unreadable' }
-    if ($state -eq 2) { $row.covered = $true; $out += [pscustomobject]$row; continue }
-    $bmp = [ScCap]::Grab($rect)
+    if ($state -eq 2) {
+      $bmp = [ScCap]::GrabWindow($h, $rect)
+      if (-not $bmp) { $row.covered = $true; $out += [pscustomobject]$row; continue }
+      $row.drawn = $true
+    } else { $bmp = [ScCap]::Grab($rect) }
     $mean = 0.0
     $row.fp = [ScCap]::Fingerprint($bmp, [ref]$mean)
     $row.mean = [math]::Round($mean, 1)
