@@ -41,13 +41,18 @@ test('a saved settings file that has the watchdog on keeps it on, as both recove
   assert.strictEqual(s.get('watchdog').enabled, true);
 });
 
-test('Auto-rejoin and Auto-restart drive the watchdog switch', () => {
+test('Auto reconnect is one switch: rejoin and relaunch always move together', () => {
   const s = Object.create(Settings.prototype);
   s.data = JSON.parse(JSON.stringify(DEFAULTS));
   s.save = () => {}; s.emit = () => {};
   s.update({ watchdog: { rejoin: true }, cpuCapPct: 3 });
   assert.strictEqual(s.data.watchdog.enabled, true);
-  assert.strictEqual(s.data.watchdog.restartOnCrash, false);
+  assert.strictEqual(s.data.watchdog.restartOnCrash, true);
+  s.update({ watchdog: { restartOnCrash: false } });
+  assert.strictEqual(s.data.watchdog.rejoin, false);
+  assert.strictEqual(s.data.watchdog.enabled, false);
+  s.update({ watchdog: { restartOnCrash: true } });
+  assert.strictEqual(s.data.watchdog.rejoin, true);
   s.update({ watchdog: { rejoin: false } });
   assert.strictEqual(s.data.watchdog.enabled, false);
   s.update({ watchdog: { enabled: true } });

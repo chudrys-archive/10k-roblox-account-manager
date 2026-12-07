@@ -192,7 +192,9 @@ class Settings extends EventEmitter {
     { // a file from before Auto-rejoin and Auto-restart were split out: a watchdog that was on means both
       const sw = saved.watchdog || {};
       if (sw.enabled === true && sw.rejoin === undefined && sw.restartOnCrash === undefined) Object.assign(this.data.watchdog, { rejoin: true, restartOnCrash: true });
-      this.data.watchdog.enabled = !!(this.data.watchdog.rejoin || this.data.watchdog.restartOnCrash);
+      // 9.1: Auto reconnect is one switch, so a disconnect and a closed client are treated the same
+      const on = !!(this.data.watchdog.rejoin || this.data.watchdog.restartOnCrash);
+      Object.assign(this.data.watchdog, { rejoin: on, restartOnCrash: on, enabled: on });
     }
     // A cap below what Roblox needs to load (about 1.3 GB) crashed clients with an access violation; raise old low values.
     if (this.data.workingSetCapMB > 0 && this.data.workingSetCapMB < WS_CAP_FLOOR_MB) this.data.workingSetCapMB = WS_CAP_FLOOR_MB;
@@ -325,9 +327,11 @@ class Settings extends EventEmitter {
     const wp = (patch && patch.watchdog) || {};
     if (wp.enabled === true && wp.rejoin === undefined && wp.restartOnCrash === undefined && !w.rejoin && !w.restartOnCrash) { w.rejoin = true; w.restartOnCrash = true; }
     if (wp.enabled === false && wp.rejoin === undefined && wp.restartOnCrash === undefined) { w.rejoin = false; w.restartOnCrash = false; }
-    w.rejoin = !!w.rejoin;
-    w.restartOnCrash = !!w.restartOnCrash;
-    w.enabled = w.rejoin || w.restartOnCrash;
+    // Auto reconnect is one switch: a patch that names only one of the two sets both
+    if (wp.rejoin !== undefined && wp.restartOnCrash === undefined) w.restartOnCrash = !!wp.rejoin;
+    if (wp.restartOnCrash !== undefined && wp.rejoin === undefined) w.rejoin = !!wp.restartOnCrash;
+    w.rejoin = w.restartOnCrash = !!(w.rejoin || w.restartOnCrash);
+    w.enabled = w.rejoin;
     if (next.customFFlags) {
       try { JSON.parse(next.customFFlags); } catch { throw new Error('Custom FFlags must be valid JSON'); }
     }

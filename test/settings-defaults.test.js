@@ -131,13 +131,13 @@ test('an install saved on version 2 gets calmer pacing once, and never loses a c
   assert.equal(d.watchdog.breakerDisconnects, 2);
 });
 
-test('an install saved on version 3 gets keep-alive that only relaunches closed clients', () => {
+test('an install saved on version 3 keeps reconnecting, with nothing that restarts running clients', () => {
   fs.writeFileSync(FILE, JSON.stringify({
     settingsVersion: 3,
     watchdog: { enabled: true, rejoin: true, restartOnCrash: false, resumeAfterRestart: true, presenceCheck: true, noJoinRestartMin: 10, restartEveryMin: 60, killHungAfterSec: 30 },
   }));
   const w = new Settings().get().watchdog;
-  assert.equal(w.rejoin, false);
+  assert.equal(w.rejoin, true, 'Auto reconnect is one switch (9.1)');
   assert.equal(w.resumeAfterRestart, false);
   assert.equal(w.presenceCheck, false);
   assert.equal(w.noJoinRestartMin, 0);
