@@ -1225,14 +1225,14 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
    Ready-made themes (data-skin) keep their own colours.
    ===================================================================================================== */
 :root:not([data-skin])[data-theme="dark"], :root:not([data-skin]):not([data-theme]) {
-  --bg: #24272d;
+  --bg: #000000;
   --surface: rgba(255, 255, 255, .06); --surface2: rgba(255, 255, 255, .075); --surface3: rgba(255, 255, 255, .12);
   --line: rgba(255, 255, 255, .09); --line2: rgba(255, 255, 255, .16);
   --text: #f2f4f7; --text2: #b9bec8; --muted: #858b96;
   --sel: rgba(255, 255, 255, .06);
   --rim: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px rgba(255, 255, 255, .07);
   --lift: 0 10px 30px -12px rgba(0, 0, 0, .55);
-  --glass-strong: rgba(48, 52, 60, .72);
+  --glass-strong: rgba(22, 22, 25, .8);
 }
 :root:not([data-skin])[data-theme="light"] {
   --bg: #e7e9ee;
@@ -1383,3 +1383,9 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
 :root[data-accent-dark][data-theme="dark"] .spin-dot { color: #e8eaee; border-top-color: #e8eaee; }
 :root[data-accent-dark][data-theme="dark"] .pick.on { background: rgba(255, 255, 255, .06); }
 :root[data-accent-dark][data-theme="dark"] ::selection { background: #e8eaee; color: #0a0a0b; }
+
+/* 9.4.7: the background is black on the dark theme; the accent (buttons, switches, highlights) is your own colour.
+   The faint light pool in the corner is dropped so the black stays black; the accent glow and the stars remain. */
+:root:not([data-skin])[data-theme="dark"] body, :root:not([data-skin]):not([data-theme]) body {
+  background: radial-gradient(900px 600px at 100% 110%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 60%), #000;
+}

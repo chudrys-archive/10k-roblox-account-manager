@@ -141,7 +141,7 @@ function rowsSchema() {
           hint: THEMES.map((x) => x[1]).join(', '),
           parse: (v) => { const t = THEMES.find((x) => x[0] === v || x[1].toLowerCase() === v); return t ? { value: t[0], show: t[1] } : null; },
           set: (v) => { applyThemePreset(v); $$('#settings-form [data-theme-pick]').forEach((x) => x.classList.toggle('on', x.dataset.themePick === v)); return null; } },
-        { id: 'accent', t: 'Primary colour', al: 'accent color colour primary', hint: 'a colour name or #hex, like black, blue or #ff8800', d: 'Buttons, switches, the page bar and highlights. Black by default. Pick one, or any colour with the last circle.', goals: ['look'], c: 'custom', wide: true, html: accentCtl,
+        { id: 'accent', t: 'Accent colour', al: 'accent color colour primary secondary', hint: 'a colour name or #hex, like white, blue or #ff8800', d: 'Buttons, switches, the page bar and highlights. The background stays black. Pick one, or any colour with the last circle.', goals: ['look'], c: 'custom', wide: true, html: accentCtl,
           parse: (v) => parseColour(v), set: (v) => { setAccentHex(v); const i = $('#settings-form [data-c="accent.custom"]'); if (i) i.value = v; return null; } },
         { id: 'corners', t: 'Corners', d: 'How round panels, buttons and the navigation bar are.', goals: ['look'], c: 'custom', ...pickBy('look.corners', CORNERS), html: () => ctl.pills('look.corners', CORNERS, look.get('corners', 'default')) },
         { id: 'density', t: 'Density', d: 'Row height in the accounts list.', goals: ['look'], c: 'custom', ...pickBy('look.density', DENSITY), html: () => ctl.pills('look.density', DENSITY, store.get('compact', false) ? 'compact' : 'detailed') },
@@ -300,7 +300,7 @@ function themesCtl() {
   const cur = look.get('themeName', '') || 'glass';
   return `<div class="themes">${THEMES.map(([id, n, , , [a, b]]) => `<button type="button" class="theme-chip ${cur === id ? 'on' : ''}" data-theme-pick="${id}"><span class="dots"><i style="background:${a}"></i><i style="background:${b}"></i></span>${esc(n)}</button>`).join('')}</div>`;
 }
-const SWATCHES = ['#0a0a0b', '#f1f1f3', '#c6f432', '#e75ce6', '#f9a8d4', '#fb923c', '#fbbf24', '#facc15', '#5eead4', '#60a5fa', '#a78bfa'];
+const SWATCHES = ['#f1f1f3', '#0a0a0b', '#c6f432', '#e75ce6', '#f9a8d4', '#fb923c', '#fbbf24', '#facc15', '#5eead4', '#60a5fa', '#a78bfa'];
 function accentCtl() {
   const cur = (look.get('accentHex', '') || '').toLowerCase();
   return `<div class="swatches">${SWATCHES.map((c) => `<button type="button" class="sw ${cur === c || (!cur && c === DEFAULT_ACCENT) ? 'on' : ''}" data-hex="${c}" style="--c:${c}" title="${c}"></button>`).join('')}<label class="sw custom" title="Any colour"><input type="color" data-c="accent.custom" value="${esc(cur || DEFAULT_ACCENT)}"></label></div>`;
@@ -757,11 +757,11 @@ function setAccentHex(hex, live = false) {
   applyAccentHex();
   if (!live) { $$('#settings-form .sw[data-hex]').forEach((x) => x.classList.toggle('on', x.dataset.hex === hex)); sfx('click'); }
 }
-const DEFAULT_ACCENT = '#0a0a0b'; // black: the default primary colour since 9.4.2
+const DEFAULT_ACCENT = '#f1f1f3'; // white accent on the black background (9.4.7); any colour can be picked
 function applyAccentHex() {
   const de = document.documentElement;
-  // one-time move to black (9.4.5): black became the primary colour for everyone; any colour can be picked again after
-  if (!look.get('accentV4', '')) { look.set('accentHex', DEFAULT_ACCENT); look.set('accent', ''); look.set('accentV4', '1'); }
+  // 9.4.7: black is the background now, not the accent. The black accent that 9.4.2-9.4.5 set goes back to the default once.
+  if (!look.get('accentV5', '')) { if ((look.get('accentHex', '') || '').toLowerCase() === '#0a0a0b') look.set('accentHex', ''); look.set('accentV5', '1'); }
   const hex = look.get('accentHex', '') || DEFAULT_ACCENT;
   const rgb = hexToRgb(hex);
   if (!rgb) { ['--accent', '--accent-text', '--on-accent', '--accent-soft'].forEach((p) => de.style.removeProperty(p)); de.removeAttribute('data-accent-dark'); return; }
