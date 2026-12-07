@@ -35,6 +35,8 @@ test('exitKind: exit code 0 is closed by hand, other codes and unreadable codes 
   assert.deepStrictEqual(exitKind({}), { kind: 'exited', reason: 'client exited without being asked to' });
   assert.deepStrictEqual(exitKind({ exitCode: null }), { kind: 'exited', reason: 'client exited without being asked to' });
   assert.strictEqual(exitKind({ exitCode: 0, killReason: 'closed by manager' }).reason, 'closed by manager');
+  assert.deepStrictEqual(exitKind({ killReason: 'disconnected: kicked from the game' }), { kind: 'disconnected', reason: 'kicked from the game' });
+  assert.strictEqual(exitKind({ killReason: 'rejoin budget reached' }).kind, 'disconnected');
   assert.strictEqual(exitKind({ exitCode: 0, log: { disconnectedAt: 5, reason: 'kicked' } }).kind, 'disconnected');
 });
 

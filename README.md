@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.3.7:** Recent runs now say "dropped: kicked from the game" when auto reconnect replaced a client, not "closed on purpose". A client without a readable log shows "in game" while it is connected to a server.
+
 **v9.3.6:** The connection check now needs a live connection to a game server, so a client stuck on a black loading screen is also caught. Its log line reads "dropped: no connection to a game server for 3 min".
 
 **v9.3.5:** A client whose Roblox log is gone is now also watched through its game connection. If it has none for about 3 minutes (sitting on a Disconnected screen), it is reconnected, even when its window is covered.

@@ -141,7 +141,7 @@ function classifyClient({ inst, now = Date.now(), loadingMs = 120000 }) {
   const age = now - (inst.startedAt || now);
   if (age < loadingMs) return { state: 'launching', label: 'launching' };
   if (log && log.inGame === false) return { state: 'degraded', label: 'not in game' };
-  return { state: 'ok', label: log && log.inGame ? 'in game' : 'running' };
+  return { state: 'ok', label: (log && log.inGame) || (!log && inst.serverConnected) ? 'in game' : 'running' };
 }
 
 /**

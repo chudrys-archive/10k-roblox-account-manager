@@ -13,7 +13,14 @@ const CRASH_UPTIME_MS = 30 * 60e3; // an unrequested exit sooner than this count
  * means the window was closed by hand; any other code, or none readable, is counted as unplanned.
  */
 function exitKind(inst) {
-  if (inst && inst.killReason) return { kind: 'closed', reason: String(inst.killReason) };
+  if (inst && inst.killReason) {
+    // closed by auto reconnect because the client had dropped: that run ended in a drop, not on purpose
+    const k = String(inst.killReason);
+    const m = /^(?:disconnected: |dropped: )(.*)$/.exec(k);
+    if (m) return { kind: 'disconnected', reason: m[1] };
+    if (/^(?:error dialog on screen|screen frozen|no server joined|rejoin budget reached)/.test(k)) return { kind: 'disconnected', reason: k };
+    return { kind: 'closed', reason: k };
+  }
   const log = inst && inst.log;
   if (log && log.disconnectedAt) return { kind: 'disconnected', reason: String(log.reason || 'disconnected') };
   if (inst && inst.exitCode === 0) return { kind: 'closed', reason: 'closed by hand' };

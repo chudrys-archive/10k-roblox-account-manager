@@ -148,7 +148,8 @@ class ScreenCheck {
         let live = null;
         try { live = gamePids(await this.netstat()); } catch (e) { log.debug('netstat: ' + e.message); }
         for (const t of live ? blind : []) {
-          const n = live.has(t.inst.pid) ? 0 : (this.offline.get(t.inst.pid) || 0) + 1;
+          t.inst.serverConnected = live.has(t.inst.pid); // lets the UI say "in game" without a log
+          const n = t.inst.serverConnected ? 0 : (this.offline.get(t.inst.pid) || 0) + 1;
           this.offline.set(t.inst.pid, n);
           if (n < OFFLINE_HITS_NEEDED) continue;
           this.offline.delete(t.inst.pid);

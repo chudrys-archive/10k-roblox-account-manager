@@ -2277,7 +2277,7 @@ async function renderRuns() {
     const r = await call('/ui/runs?limit=12');
     const nm = (id) => { const a = accById(id); return a ? nameOf(a) : String(id); };
     const dur = (ms) => (ms >= 3600e3 ? (ms / 3600e3).toFixed(1) + ' h' : Math.max(1, Math.round(ms / 60e3)) + ' min');
-    const kind = { closed: 'closed on purpose', disconnected: 'disconnected', exited: 'exited unexpectedly' };
+    const kind = { closed: 'closed on purpose', disconnected: 'dropped', exited: 'exited unexpectedly' };
     $('#runs-body').innerHTML = r.runs.length ? r.runs.map((x) => '<tr><td>' + esc(x.username || nm(x.accountId)) + '</td><td>' + new Date(x.endedAt).toLocaleString() + '</td><td>' + dur(x.uptimeMs) + '</td><td>' + (x.peakPrivMB ? (x.peakPrivMB / 1024).toFixed(2) + ' GB' : '') + '</td><td class="' + (x.kind === 'closed' ? '' : 'err') + '">' + esc(kind[x.kind] || x.kind) + (x.kind === 'closed' ? '' : ': ' + esc(x.reason)) + '</td></tr>').join('') : '<tr><td colspan="5" class="muted">No finished runs recorded yet.</td></tr>';
   } catch { /* shown on next refresh */ }
 }
