@@ -57,3 +57,20 @@ test('a row can read its own values, and the row that understands the value wins
   r = parseQuickSet('start with windows on', rows2);
   assert.strictEqual(r.row.id, 'winstart'); assert.strictEqual(r.value, true);
 });
+
+test('words people use: "graphics lowest", "msaa off", a row-specific value, "dark mode"', () => {
+  const rows3 = [
+    { id: 'lowgfx', t: 'Lowest graphics', c: 'toggle', set: (v) => ({ graphicsLevel: v ? 1 : 0 }) },
+    { id: 'msaa', t: 'Anti-aliasing (MSAA)', c: 'select', k: 'gfx.msaa', opts: [['default', 'Roblox default'], ['1', 'x1 (off)'], ['2', 'x2']] },
+    { id: 'afk', t: 'Anti-AFK', c: 'toggle', k: 'antiAfk.enabled', parse: (v) => (/^\d+$/.test(v) ? { value: +v, show: v } : null) },
+    { id: 'theme', t: 'Theme', al: 'dark light mode', c: 'custom', set: () => null,
+      parse: (v, name) => { const m = /^(dark|light)$/.exec(v) || (v === 'mode' && /^(dark|light)$/.exec(name)); return m ? { value: m[1], show: m[1] } : null; } },
+  ];
+  assert.strictEqual(parseQuickSet('graphics lowest', rows3).value, true);
+  assert.ok(parseQuickSet('graphics high', rows3).error);
+  assert.strictEqual(parseQuickSet('msaa off', rows3).value, '1');
+  assert.strictEqual(parseQuickSet('afk 15', rows3).value, 15);
+  assert.strictEqual(parseQuickSet('afk off', rows3).value, false);
+  assert.strictEqual(parseQuickSet('dark mode', rows3).value, 'dark');
+  assert.strictEqual(parseQuickSet('theme light', rows3).value, 'light');
+});

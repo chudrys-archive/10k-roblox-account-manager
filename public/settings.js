@@ -79,7 +79,7 @@ function rowsSchema() {
         { id: 'tiny', t: 'Start clients tiny', al: 'window size small windows', d: 'Each new client goes to a 320 by 240 window once it opens (type "window 400x300" for another size). Clients you maximize keep their size.', goals: ['more', 'memory'], c: 'toggle', get: () => Number(st.windowWidth) > 0,
           parse: (v) => { const m = /^(\d{2,4})\s*[x×*]\s*(\d{2,4})$/.exec(v); if (!m) return null; const w = Math.min(3840, Math.max(160, +m[1])); const h = Math.min(2160, Math.max(120, +m[2])); return { value: { w, h }, show: `${w} × ${h}` }; },
           set: (v) => (v && typeof v === 'object' ? { windowWidth: v.w, windowHeight: v.h } : { windowWidth: v ? 320 : 0, windowHeight: v ? 240 : 0 }) },
-        { id: 'mute', t: 'Mute clients on launch', d: 'Each client is muted. Unmute one in the Windows volume mixer, or from its menu.', c: 'toggle', get: () => st.muteMode !== 'none', set: (v) => ({ muteMode: v ? 'all' : 'none' }) },
+        { id: 'mute', t: 'Mute clients on launch', d: 'Each client is muted. Unmute one in the Windows volume mixer, or from its menu.', c: 'toggle', get: () => st.muteMode !== 'none', parse: (v) => (v === 'all' ? { value: true, show: 'on' } : null), set: (v) => ({ muteMode: v ? 'all' : 'none' }) },
       ] },
       { id: 'cpumem', title: 'CPU and memory', rows: [
         { id: 'adaptive', t: 'Adaptive limits', d: 'Caps the CPU of clients that aren\'t in front.', more: 'Windows enforces it with a job object: each client in the background may use at most this share of the whole PC. The client you are looking at, and clients that are still loading, are left alone.', goals: ['more'], ...toggleNum('cpuCapPct', 7, '% of PC', { min: 2, max: 50 }) },
@@ -102,6 +102,9 @@ function rowsSchema() {
         { id: 'giveup', t: 'Give up after', d: 'Stops rejoining an account that keeps dropping, so Roblox does not ask it to verify.', goals: ['ingame', 'safe'], c: 'custom',
           html: () => `${ctl.num('giveup.n', st.watchdog.breakerDisconnects, '', { min: 0, max: 50, w: 58 })}<span class="mid">tries in</span>${ctl.num('giveup.m', st.watchdog.breakerWindowMin, 'min', { min: 5, max: 1440, w: 64 })}` },
         { id: 'afk', t: 'Anti-AFK', d: 'Keeps idle clients from being kicked after 20 minutes.', more: 'Waits until you pause your own typing, then sends the input below to each client in turn.', goals: ['ingame'], c: 'toggle', k: 'antiAfk.enabled',
+          // "afk 15" turns it on and sets the interval
+          parse: (v) => { const m = /^(\d{1,2})\s*(m|min|mins|minutes)?$/.exec(v); if (!m) return null; const n = Math.min(16, Math.max(1, +m[1])); return { value: n, show: `on, every ${n} min${n !== +m[1] ? " (limit)" : ""}` }; },
+          set: (v) => ({ antiAfk: typeof v === 'number' ? { enabled: true, intervalMin: v } : { enabled: !!v } }),
           extra: () => `<div class="row-extra">${ctl.pills('afk.action', [['space', 'Jump'], ['wasd', 'Step'], ['rightclick', 'Camera']], st.antiAfk.action === 'key' ? 'space' : st.antiAfk.action)}<span class="mid">every</span>${ctl.num('afk.every', st.antiAfk.intervalMin, 'min', { min: 1, max: 16, w: 58 })}</div>` },
       ] },
       { id: 'stopping', title: 'Stopping', rows: [
@@ -115,7 +118,10 @@ function rowsSchema() {
     ] },
     { area: 'Appearance', icon: 'contrast', secs: [
       { id: 'lookfeel', title: 'Look and feel', rows: [
-        { id: 'theme', t: 'Theme', d: 'System follows Windows (dark or light).', goals: ['look'], c: 'custom', html: () => ctl.pills('look.theme', [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']], look.get('themeMode', store.get('theme', 'dark'))) },
+        { id: 'theme', t: 'Theme', al: 'dark light mode', d: 'System follows Windows (dark or light).', goals: ['look'], c: 'custom',
+          // "theme light", "dark mode"
+          parse: (v, name) => { const m = (/^(dark|light|system)$/.exec(v) || (v === 'mode' && /^(dark|light)$/.exec(name))); return m ? { value: m[1], show: m[1][0].toUpperCase() + m[1].slice(1) } : null; },
+          set: (v) => { setThemeMode(v); $$('#settings-form [data-c="look.theme"]').forEach((p) => pickPill(p, v)); return null; }, html: () => ctl.pills('look.theme', [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']], look.get('themeMode', store.get('theme', 'dark'))) },
         { id: 'themes', t: 'Themes', d: 'Ready-made colours to start from. Pick one, then change anything.', goals: ['look'], c: 'custom', wide: true, html: themesCtl },
         { id: 'accent', t: 'Accent colour', d: 'Buttons, switches and highlights. Pick a preset or any colour.', goals: ['look'], c: 'custom', wide: true, html: accentCtl },
         { id: 'corners', t: 'Corners', d: 'How round panels, buttons and the navigation bar are.', goals: ['look'], c: 'custom', html: () => ctl.pills('look.corners', [['square', 'Square'], ['soft', 'Soft'], ['default', 'Default'], ['round', 'Round'], ['rounder', 'Rounder']], look.get('corners', 'default')) },
@@ -453,7 +459,8 @@ $('#settings-search').addEventListener('keydown', (e) => {
   if (r.error) { toast('warn', r.error); return; }
   const row = r.row;
   if (row.c === 'togglenum' && r.value > 0) store.set('last.' + row.k, r.value);
-  saveSetting(row.set ? row.set(r.value) : nested(row.k, r.value));
+  const patch = row.set ? row.set(r.value) : nested(row.k, r.value);
+  if (patch) saveSetting(patch);
   sfx('switch');
   toast('ok', `${row.t}: ${r.show}`);
   const box = $('#settings-search');
