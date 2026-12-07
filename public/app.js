@@ -346,7 +346,7 @@ function renderGuard() {
   if (!g || !g.paused) { el.classList.add('hidden'); if (el.dataset.on) { el.innerHTML = ''; delete el.dataset.on; } return; }
   el.dataset.on = '1';
   el.classList.remove('hidden');
-  el.innerHTML = `<div><b>Automation paused by the captcha guard.</b> ${g.account ? `${esc(g.account)} hit a captcha or verification at ${new Date(g.since).toLocaleTimeString()}. ` : ''}Auto reconnect rejoins, restarts, server hops and API launches are stopped for every account. Open the flagged account in the browser, complete the check, click Validate, then resume.${g.resumeAt ? ` Resumes by itself at ${new Date(g.resumeAt).toLocaleTimeString()}.` : ''}</div>
+  el.innerHTML = `<div><b>Automation paused by the captcha guard.</b> ${g.account ? `${esc(g.account)} hit a captcha or verification at ${new Date(g.since).toLocaleTimeString()}. ` : ''}Auto reconnect, restarts, server hops and API launches are stopped for every account. ${g.pid ? 'Solve the captcha in that Roblox window: everything continues by itself once it is back in a server.' : 'Open the flagged account in the browser, complete the check and click Validate: everything continues by itself.'}${g.resumeAt ? ` Resumes by itself at ${new Date(g.resumeAt).toLocaleTimeString()}.` : ''}</div>
     <div class="btn-row" style="margin-top:10px"><button class="btn primary sm" id="guard-resume">${icon('play')}Resume automation</button></div>`;
 }
 $('#guard-banner').addEventListener('click', (e) => {

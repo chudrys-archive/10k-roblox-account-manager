@@ -7,6 +7,7 @@ const { SAME_ACCOUNT } = require('./logwatch');
 const { isLocked } = require('./lock');
 
 const log = logger('watchdog');
+const SPECIAL_REST_MIN = 30;      // signed in elsewhere / joins rejected: rest this long, then try again
 const VERIFY_PAUSE_MS = 30 * 60e3;   // after Roblox asks for verification, wait this long before trying again
 const MAX_REJOIN_DELAY_MS = 10 * 60e3;
 const RESUME_FILE = path.join(DATA, 'keepalive-resume.json');
@@ -110,6 +111,42 @@ class Watchdog extends EventEmitter {
   note(acc, kind, msg) { this.emit('event', acc, kind, msg); }
 
   /**
+   * A captcha / human check is showing in this client (seen in its log or on its screen). The client is left open
+   * so it can be solved there; main.js pauses all automation through the captcha guard until it is.
+   */
+  captchaSeen(acc, inst, where) {
+    if (!inst || inst.challenge) return;
+    inst.challenge = true;
+    inst.challengeAt = Date.now();
+    log.warn(`${acc.username}: captcha in the client window (${where}) - waiting for it to be solved`);
+    this.note(acc, 'challenge', `Captcha in the client window (${where}). Automation waits until it is solved.`);
+    this.emit('captcha', acc, inst, where);
+    this.emit('change');
+  }
+
+  /** The captcha in this client was solved: it joined a server again. */
+  captchaSolved(inst) {
+    if (!inst) return;
+    inst.challenge = false;
+    const acc = this.accounts.get(inst.accountId);
+    if (acc) this.note(acc, 'challenge', 'Captcha solved, the client is back in a server.');
+    this.emit('captcha-solved', inst);
+    this.emit('change');
+  }
+
+  /** Close-and-rest: auto reconnect stays on and brings the account back after `ms`. */
+  rest(acc, s, ms, why, now = Date.now()) {
+    s.armed = true;
+    s.nextAttemptAt = now + ms;
+    const at = new Date(now + ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    s.issue = `resting: ${why}, back at ${at}`;
+    s.msg = s.issue;
+    this.setStatus(s, 'waiting', s.issue);
+    log.warn(`${acc.username}: ${s.issue}`);
+    this.note(acc, 'breaker', s.issue);
+  }
+
+  /**
    * Rejoin budget. Every kick or disconnect restart counts. When `breakerDisconnects` of them fall
    * inside `breakerWindowMin`, the account rests until the oldest of them leaves the window, then
    * auto reconnect brings it back by itself (rejoining again and again is what gets accounts asked
@@ -196,7 +233,7 @@ class Watchdog extends EventEmitter {
         return;
       }
       if (!s.nextAttemptAt || s.nextAttemptAt < Date.now()) s.nextAttemptAt = Date.now() + rejoinDelay(s, w) + extraMs;
-      s.msg = inst.killReason === 'rejoin budget reached' && s.issue ? s.issue : `client ${byHand ? 'closed by hand' : 'exited'}${inst.killReason ? ` (${inst.killReason})` : ''}; relaunching`;
+      s.msg = /^(?:rejoin budget reached|signed in elsewhere|joins rejected)$/.test(inst.killReason || '') && s.issue ? s.issue : `client ${byHand ? 'closed by hand' : 'exited'}${inst.killReason ? ` (${inst.killReason})` : ''}; relaunching`;
     });
   }
 
@@ -235,6 +272,12 @@ class Watchdog extends EventEmitter {
       if (this.launcher.isHeld?.(acc.id) && !this.launcher.byAccount(acc.id).length) { s.armed = false; this.setStatus(s, 'stopped', 'closed on purpose - auto reconnect will not relaunch it until you launch it'); continue; }
 
       const inst = this.launcher.byAccount(acc.id)[0];
+      if (inst && inst.challenge) {
+        // A captcha is up in this client: it is left open so it can be solved there, and nothing restarts it.
+        s.armed = true;
+        this.setStatus(s, 'paused', 'Captcha in the client window: solve it there, everything continues by itself');
+        continue;
+      }
       if (inst) {
         s.armed = true; // a client of this account is open: from now on, losing it means relaunching it
         if (s.resumed) { s.resumed = false; s.nextAttemptAt = 0; s.msg = ''; } // it was still open (or came back by itself): nothing to resume
@@ -247,30 +290,19 @@ class Watchdog extends EventEmitter {
         // Fast path: the client's log says it was disconnected and it never rejoined (teleports rejoin within seconds)
         const ls = inst.logState;
         if (w.rejoin && ls && !ls.inGame && ls.disconnectedAt && now - ls.disconnectedAt > w.disconnectGraceSec * 1000) {
-          if (ls.rejoinLoop) {
-            // The client kept retrying the join and Roblox kept refusing it (usually a moderated account). Restarting
-            // would only repeat that, so close the dead client, turn auto reconnect off and re-check the account.
-            log.warn(`${acc.username}: joins are being rejected (${ls.reason}) - closing the client and pausing auto reconnect`);
-            this.alerts.send('disconnect', `${acc.username}: cannot rejoin`, `Roblox keeps rejecting this account's join (${ls.reason}). The client was closed and auto reconnect turned off. Validate the account to see if it is moderated.`, { level: 'error', key: acc.id });
-            acc.keepAlive.enabled = false;
-            this.accounts.save();
-            s.issue = `paused: ${ls.reason}`;
-            this.setStatus(s, 'off', s.issue);
-            this.note(acc, 'breaker', 'Joins rejected repeatedly. Client closed, auto reconnect turned off.');
+          if (ls.rejoinLoop || SAME_ACCOUNT.has(ls.code)) {
+            // Joins keep being refused (often moderation) or the same account joined from another device (264/273).
+            // Rejoining right away would only repeat it, so the client is closed and the account rests, then auto
+            // reconnect tries again by itself. Auto reconnect is never switched off for a drop.
+            const same = !ls.rejoinLoop;
+            const restMin = SPECIAL_REST_MIN;
+            this.rest(acc, s, restMin * 60e3, same ? `signed in elsewhere (code ${ls.code})` : `joins rejected (${ls.reason})`);
+            this.alerts.send(same ? 'sameAccount' : 'disconnect', `${acc.username}: ${same ? 'signed in elsewhere' : 'cannot rejoin'}`, same
+              ? `Roblox disconnected this client because the same account joined from another device (code ${ls.code}). Auto reconnect tries again in ${restMin} minutes.`
+              : `Roblox keeps rejecting this account's join (${ls.reason}). The client was closed; auto reconnect tries again in ${restMin} minutes.`, { level: 'error', key: acc.id });
             ls.disconnectedAt = 0;
-            await this.launcher.kill([inst.pid], 'joins rejected');
-            this.accounts.validate(acc).catch((e) => log.warn(`${acc.username}: re-check failed: ${e.message}`));
-            continue;
-          }
-          if (SAME_ACCOUNT.has(ls.code)) {
-            log.warn(`${acc.username}: account was launched somewhere else (code ${ls.code}) - pausing auto reconnect to avoid fighting over the session`);
-            this.alerts.send('sameAccount', `${acc.username}: signed in elsewhere`, `Roblox disconnected this client because the same account joined a game from another device/client (code ${ls.code}). Auto reconnect was turned off for this account.`, { level: 'error', key: acc.id });
-            acc.keepAlive.enabled = false;
-            this.accounts.save();
-            s.issue = `paused: ${ls.reason}`;
-            this.setStatus(s, 'off', s.issue);
-            this.note(acc, 'breaker', `Signed in elsewhere (code ${ls.code}). Auto reconnect turned off.`);
-            ls.disconnectedAt = 0;
+            await this.launcher.kill([inst.pid], same ? 'signed in elsewhere' : 'joins rejected');
+            if (!same) this.accounts.validate(acc).catch((e) => log.warn(`${acc.username}: re-check failed: ${e.message}`));
             continue;
           }
           log.warn(`${acc.username}: disconnected (${ls.reason}) and did not rejoin - restarting`);

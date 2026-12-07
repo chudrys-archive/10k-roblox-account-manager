@@ -27,7 +27,9 @@ const JOIN_CHALLENGE_RE = /status:403\b[^\r\n]*gamejoin\.roblox\.com\/v1\/join-g
 const isJoinChallenge = (line) => JOIN_CHALLENGE_RE.test(String(line));
 const AUTH_FAIL_RE = /WebLogin authentication is failed|WebLogin HTTP error, statusCode: 403/;
 // A captcha / security check shown inside the Roblox client.
-const VERIFY_RE = /\b(?:captcha|funcaptcha|arkose|rblx-challenge|challengeRequired|challenge (?:is )?required|human verification|verify (?:that )?you(?:'re| are) (?:a )?human)\b/i;
+// Covers FunCaptcha / Arkose and Roblox's own checks ("rostile is one of Roblox's own challenge types; its press-and-hold
+// button reads "Press and hold").
+const VERIFY_RE = /\b(?:captcha|funcaptcha|arkose|rostile|rblx-challenge|challengeRequired|challenge (?:is )?required|human verification|verify (?:that )?you(?:'re| are) (?:a )?human|press (?:and|&) hold|hold to (?:verify|continue|confirm))\b/i;
 
 /**
  * Tails each managed client's own Roblox log. A log is tied to its client by the unique launch tag
@@ -169,7 +171,7 @@ class LogWatcher extends EventEmitter {
     if (api && !s.graphicsApi) { s.graphicsApi = api; this.launcher.emit('change'); }
     let m = line.match(/! Joining game '([0-9a-f-]{36})' place (\d+)/i);
     if (m) {
-      Object.assign(s, { inGame: true, jobId: m[1].toLowerCase(), placeId: Number(m[2]), joinedAt: Date.now(), disconnectedAt: 0, code: 0, reason: '', tpFails: 0, tpBusy: 0, tpReasonLast: '', rejoinLoop: false });
+      Object.assign(s, { inGame: true, jobId: m[1].toLowerCase(), placeId: Number(m[2]), joinedAt: Date.now(), disconnectedAt: 0, code: 0, reason: '', tpFails: 0, tpBusy: 0, tpReasonLast: '', rejoinLoop: false, verification: false, joinChallenge: false });
       this.emit('join', inst, s);
       this.launcher.emit('change');
       return;

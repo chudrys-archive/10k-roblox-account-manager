@@ -13,6 +13,8 @@ const RUN_TIMEOUT_MS = 45e3;
 
 // Text of Roblox's own error / disconnect dialogs and of the script-auth failure.
 const DIALOG_RE = /\b(?:disconnected|you (?:were|have been) kicked|error code|auth error|lost connection|connection (?:attempt )?failed)\b/i;
+// A captcha or human check: FunCaptcha / Arkose puzzles and Roblox's own press-and-hold check.
+const CAPTCHA_RE = /\b(?:press (?:and|&) hold|hold (?:the button |down )?to (?:verify|continue|confirm)|verify (?:that )?you(?:'re| are) (?:a )?human|human verification|start puzzle|captcha|verification (?:required|needed)|complete (?:the |this )?(?:security )?(?:check|challenge|verification))/i;
 // A moderation message is never "fixed" by relaunching: report it and leave the client alone.
 const MODERATION_RE = /\b(?:banned|terminated|moderat\w*|account (?:suspended|deleted))\b/i;
 
@@ -30,9 +32,10 @@ function fpDistance(a, b) {
   return sum / n;
 }
 
-/** 'moderation' | 'dialog' | null for the text read from a window. */
+/** 'captcha' | 'moderation' | 'dialog' | null for the text read from a window. */
 function readDialog(text) {
   const t = String(text || '');
+  if (CAPTCHA_RE.test(t)) return 'captcha';
   if (MODERATION_RE.test(t)) return 'moderation';
   if (DIALOG_RE.test(t)) return 'dialog';
   return null;
@@ -120,48 +123,66 @@ class ScreenCheck {
 
   async runOnce(now = Date.now()) {
     const w = this.settings.get('watchdog');
-    // With the screen check off, clients whose Roblox log cannot be read (Roblox sometimes removes it) are still
-    // looked at once a minute for a disconnect dialog, so auto reconnect never misses them (9.3.4).
+    // With the screen check off, every auto reconnect client is still checked once a minute: its network connection
+    // shows whether it is in a server (9.4.6: all clients, not only those whose Roblox log is missing), and a client
+    // that has lost it is looked at for a captcha or an error dialog, whatever error code the dialog shows.
     const blindOnly = !w.screenCheckSec;
     if (!w.enabled || this.busy) return [];
     if (blindOnly && now - (this.lastBlind || 0) < 55e3) return [];
-    if (this.watchdog.guard && this.watchdog.guard.paused) return [];
     this.busy = true;
     try {
+      const guard = this.watchdog.guard;
+      const issues = [];
+      // A client waiting on a captcha is left alone. Once it is back in a server the check was solved.
+      const waiting = [...this.launcher.instances.values()].filter((i) => i.challenge);
+      if (guard && guard.paused && guard.state.pid && !waiting.some((i) => i.pid === guard.state.pid)) {
+        const i = this.launcher.instances.get(guard.state.pid);
+        if (i) waiting.push(i);
+      }
+      let live = null;
       const targets = [];
       for (const inst of this.launcher.instances.values()) {
+        if (inst.challenge) continue;
         const acc = this.accounts.get(inst.accountId);
         if (!acc || !acc.keepAlive || !acc.keepAlive.enabled) continue;
         if (now - (inst.startedAt || now) < w.graceSec * 1000) continue;
-        if (blindOnly && !(inst.logMissing || !inst.logState)) continue;
         targets.push({ inst, acc });
       }
-      for (const pid of [...this.tracks.keys()]) if (!targets.some((t) => t.inst.pid === pid)) this.tracks.delete(pid);
-      if (!targets.length) return [];
-      if (blindOnly) this.lastBlind = now;
-      const issues = [];
-      // Clients whose log cannot be read: no game connection on three checks in a row means the client dropped,
-      // even when its window is covered and cannot be looked at.
-      const blind = targets.filter((t) => t.inst.logMissing || !t.inst.logState);
-      for (const pid of [...this.offline.keys()]) if (!blind.some((t) => t.inst.pid === pid)) this.offline.delete(pid);
-      if (blind.length) {
-        let live = null;
+      if (blindOnly && (targets.length || waiting.length)) this.lastBlind = now;
+      if ((targets.length && !(guard && guard.paused)) || waiting.length) {
         try { live = gamePids(await this.netstat()); } catch (e) { log.debug('netstat: ' + e.message); }
-        for (const t of live ? blind : []) {
-          t.inst.serverConnected = live.has(t.inst.pid); // lets the UI say "in game" without a log
-          const n = t.inst.serverConnected ? 0 : (this.offline.get(t.inst.pid) || 0) + 1;
-          this.offline.set(t.inst.pid, n);
-          if (n < OFFLINE_HITS_NEEDED) continue;
-          this.offline.delete(t.inst.pid);
-          const detail = `no connection to a game server for ${OFFLINE_HITS_NEEDED} min`;
-          issues.push({ pid: t.inst.pid, kind: 'offline', detail });
-          await this.watchdog.screenIssue(t.acc, t.inst, 'offline', detail);
+      }
+      if (live) {
+        for (const i of waiting) {
+          if (!live.has(i.pid)) continue;
+          i.challenge = false;
+          i.serverConnected = true;
+          if (this.watchdog.captchaSolved) this.watchdog.captchaSolved(i);
         }
       }
-      const looked = targets.filter((t) => !issues.some((i) => i.pid === t.inst.pid));
-      if (!looked.length) return issues;
-      const results = await this.run(looked.map((t) => t.inst.pid));
-      for (const r of results || []) {
+      if (guard && guard.paused) return issues;
+      for (const pid of [...this.tracks.keys()]) if (!targets.some((t) => t.inst.pid === pid)) this.tracks.delete(pid);
+      for (const pid of [...this.offline.keys()]) if (!targets.some((t) => t.inst.pid === pid)) this.offline.delete(pid);
+      if (!targets.length) return issues;
+      // No game connection on three checks in a row means the client dropped, whatever its dialog says and even when
+      // its window is covered. Judged only for a client that has been in a server before (or has no readable log), and
+      // not while its log already reports a disconnect (the watchdog is handling that one, or it is a teleport).
+      const offline = [];
+      for (const t of live ? targets : []) {
+        const ls = t.inst.logState;
+        const logless = t.inst.logMissing || !ls;
+        t.inst.serverConnected = live.has(t.inst.pid); // lets the UI say "in game" without a log
+        const judged = logless || (ls.joinedAt && !ls.disconnectedAt);
+        const n = t.inst.serverConnected || !judged ? 0 : (this.offline.get(t.inst.pid) || 0) + 1;
+        this.offline.set(t.inst.pid, n);
+        if (n) offline.push(t);
+      }
+      // Windows looked at: all of them with the screen check on; with it off, the ones without a log or without a connection.
+      const looked = blindOnly ? targets.filter((t) => t.inst.logMissing || !t.inst.logState || offline.includes(t)) : targets;
+      let results = [];
+      if (looked.length) { try { results = (await this.run(looked.map((t) => t.inst.pid))) || []; } catch (e) { log.debug('look: ' + e.message); } }
+      const handled = new Set();
+      for (const r of results) {
         const t = targets.find((x) => x.inst.pid === r.pid);
         if (!t) continue;
         const track = this.tracks.get(r.pid) || { fp: '', since: now, dialogHits: 0 };
@@ -169,19 +190,38 @@ class ScreenCheck {
         if (!r.ok) { track.dialogHits = 0; continue; } // covered, minimized or unreadable: no judgement either way
         const frozenMs = trackFrame(track, r.fp, now);
         const dialog = readDialog(r.text);
+        if (dialog === 'captcha') {
+          // A captcha (FunCaptcha or Roblox's own press-and-hold check): everything stops until it is solved.
+          handled.add(r.pid);
+          this.tracks.delete(r.pid);
+          this.offline.delete(r.pid);
+          issues.push({ pid: r.pid, kind: 'captcha', detail: String(r.text).slice(0, 120) });
+          if (this.watchdog.captchaSeen) this.watchdog.captchaSeen(t.acc, t.inst, 'captcha on screen');
+          if (guard && guard.paused) return issues;
+          continue;
+        }
         track.dialogHits = dialog === 'dialog' ? track.dialogHits + 1 : 0;
         let issue = null;
         if (dialog === 'moderation') issue = { kind: 'moderation', detail: String(r.text).slice(0, 120) };
         else if (track.dialogHits >= DIALOG_HITS_NEEDED) issue = { kind: 'dialog', detail: String(r.text).slice(0, 120) };
         else if (!blindOnly && w.frozenMin && frozenMs > w.frozenMin * 60e3) issue = { kind: 'frozen', detail: `${Math.round(frozenMs / 60e3)} min` };
         if (!issue) continue;
+        handled.add(r.pid);
         this.tracks.delete(r.pid);
+        this.offline.delete(r.pid);
         issues.push({ pid: r.pid, ...issue });
         await this.watchdog.screenIssue(t.acc, t.inst, issue.kind, issue.detail);
+      }
+      for (const t of offline) {
+        if (handled.has(t.inst.pid) || (this.offline.get(t.inst.pid) || 0) < OFFLINE_HITS_NEEDED) continue;
+        this.offline.delete(t.inst.pid);
+        const detail = `no connection to a game server for ${OFFLINE_HITS_NEEDED} min`;
+        issues.push({ pid: t.inst.pid, kind: 'offline', detail });
+        await this.watchdog.screenIssue(t.acc, t.inst, 'offline', detail);
       }
       return issues;
     } finally { this.busy = false; }
   }
 }
 
-module.exports = { ScreenCheck, fpDistance, readDialog, trackFrame, runScript, gamePids, SAME_BELOW, DIALOG_HITS_NEEDED, OFFLINE_HITS_NEEDED };
+module.exports = { ScreenCheck, CAPTCHA_RE, fpDistance, readDialog, trackFrame, runScript, gamePids, SAME_BELOW, DIALOG_HITS_NEEDED, OFFLINE_HITS_NEEDED };

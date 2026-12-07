@@ -233,6 +233,7 @@ class AccountStore extends EventEmitter {
     lockKeepAlive(acc.keepAlive);
     this.setStatus(acc, 'valid');
     log.info(`${acc.username}: verification cleared`);
+    this.emit('verified', acc);
   }
 
   /** Check cookie validity, username changes, bans and robux. */

@@ -9,7 +9,7 @@ const FILE = path.join(DATA, 'captcha-guard.json');
 // Buttons in the UI and the Launch / Restart actions are the person's own choice and keep working.
 // 'sign-in retry' is the automatic relaunch after Roblox refuses a ticket (403): it must stop too.
 const AUTOMATED = new Set(['keep-alive', 'api', 'sign-in retry']);
-const BLANK = { paused: false, since: 0, account: '', reason: '', resumeAt: 0 };
+const BLANK = { paused: false, since: 0, account: '', reason: '', resumeAt: 0, pid: 0 };
 
 /**
  * Captcha guard. When Roblox shows a captcha or verification for any account, automatic activity
@@ -41,12 +41,12 @@ class CaptchaGuard extends EventEmitter {
    * A captcha / verification appeared for `account`. Pauses automation when the guard is on and
    * pauseAll is set. Returns true only for the pause that actually started, so one alert is sent.
    */
-  trip(account, where) {
+  trip(account, where, pid = 0) {
     const c = this.cfg();
     if (!c.enabled || !c.pauseAll || this.state.paused) return false;
     this.state = {
       paused: true, since: Date.now(), account: account.username || account.id || '', reason: String(where || ''),
-      resumeAt: c.autoResumeMin ? Date.now() + c.autoResumeMin * 60e3 : 0,
+      resumeAt: c.autoResumeMin ? Date.now() + c.autoResumeMin * 60e3 : 0, pid: Number(pid) || 0,
     };
     this.save();
     this.schedule();

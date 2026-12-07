@@ -18,7 +18,7 @@ function exitKind(inst) {
     const k = String(inst.killReason);
     const m = /^(?:disconnected: |dropped: )(.*)$/.exec(k);
     if (m) return { kind: 'disconnected', reason: m[1] };
-    if (/^(?:error dialog on screen|screen frozen|no server joined|rejoin budget reached)/.test(k)) return { kind: 'disconnected', reason: k };
+    if (/^(?:error dialog on screen|screen frozen|no server joined|rejoin budget reached|signed in elsewhere|joins rejected)/.test(k)) return { kind: 'disconnected', reason: k };
     return { kind: 'closed', reason: k };
   }
   const log = inst && inst.log;

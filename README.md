@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.4.6:** Auto reconnect catches every drop: each client's server connection is checked once a minute, so a dialog with any error code (even one Roblox never logs) brings the account back within about 3 minutes. Signed in elsewhere and rejected joins now rest 30 minutes and try again instead of switching auto reconnect off. A captcha in a client window, FunCaptcha or Roblox's own press-and-hold check, leaves that window open, pauses all automation, and everything continues by itself once it is solved.
+
 **v9.4.5:** Switches the primary colour to black once for everyone, including anyone who had picked a colour before.
 
 **v9.4.4:** Makes sure the switch to black runs once for everyone, including anyone who installed 9.4.2.

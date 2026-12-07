@@ -170,18 +170,33 @@ async function main() {
       alerts.send('captchaGuard', 'Automation paused', `${acc.username} hit a captcha / verification. Auto reconnect, restarts, server hops and API launches are stopped for every account until you press Resume in the manager.`, { level: 'error', key: 'guard' });
     }
   });
+  // A captcha inside a client (FunCaptcha, or Roblox's own press-and-hold check), seen in its log or on its screen:
+  // the client is left open so it can be solved there, and all automation stops until it is (the client is back
+  // in a server, or the account is validated). Nothing restarts or relaunches anything while it waits.
+  const clientCaptcha = (inst, where) => {
+    const acc = accounts.get(inst.accountId);
+    if (acc) watchdog.captchaSeen(acc, inst, where);
+  };
   logwatch.on('verification', (inst) => {
-    const acc = accounts.get(inst.accountId);
-    if (!accounts.markVerification(acc, 'Roblox client')) return;
+    clientCaptcha(inst, 'Roblox client');
     // The client also logs this when Roblox has locked or moderated the account: re-check it so the label says which.
-    setTimeout(() => accounts.validate(acc).then(() => accounts.save()).catch(() => {}), 5000);
-  });
-  logwatch.on('joinchallenge', (inst) => {
     const acc = accounts.get(inst.accountId);
-    if (!acc) return;
-    history.add(acc.id, 'challenge', 'Roblox showed a challenge in the client window while joining; solve it there, the client continues by itself');
-    log.info(`${acc.username}: Roblox challenge shown in the client window (join-game); client left running`);
+    if (acc) setTimeout(() => accounts.validate(acc).then(() => accounts.save()).catch(() => {}), 5000);
   });
+  logwatch.on('joinchallenge', (inst) => clientCaptcha(inst, 'joining a game'));
+  logwatch.on('join', (inst) => { if (inst.challenge) watchdog.captchaSolved(inst); });
+  watchdog.on('captcha', (acc, inst, where) => {
+    const tripped = guard.trip(acc, where, inst.pid);
+    alerts.send('captchaGuard', `${acc.username}: captcha`, `A captcha is showing in ${acc.username}'s Roblox window (${where}). Solve it there.${tripped ? ' Auto reconnect, restarts and launches are paused for every account and continue by themselves once it is solved.' : ''}`, { level: 'error', key: 'guard', force: true });
+  });
+  const captchaDone = (why) => { if (guard.resume(why)) alerts.send('captchaGuard', 'Automation resumed', `The captcha was solved (${why}). Auto reconnect is running again.`, { key: 'guard' }); };
+  watchdog.on('captcha-solved', (inst) => {
+    const acc = accounts.get(inst.accountId);
+    if (guard.paused && (guard.state.pid === inst.pid || (acc && guard.state.account === acc.username))) captchaDone(`${acc ? acc.username : 'client'} is back in a server`);
+  });
+  // Resume (by hand or by itself) also stops waiting on any client: one still showing a captcha is seen again within a minute.
+  guard.on('resume', () => { for (const i of launcher.instances.values()) i.challenge = false; });
+  accounts.on('verified', (acc) => { if (guard.paused && guard.state.account === acc.username) captchaDone(`${acc.username} verified`); });
   // Account timeline (History): what the manager saw and did for each account
   watchdog.on('event', (acc, kind, msg) => history.add(acc.id, kind, msg));
   launcher.on('exit', (inst) => {
