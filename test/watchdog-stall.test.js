@@ -57,12 +57,13 @@ test('the rule is off at 0 and does nothing when the log is not matched', async 
   assert.equal(noLog.launcher.kills.length, 0);
 });
 
-test('stall restarts count toward the rejoin budget and turn keep-alive off at the limit', async () => {
+test('stall restarts count toward the rejoin budget and rest the account at the limit', async () => {
   const { wd, launcher } = setup(30, { inGame: true, joinedAt: Date.now() - 40 * 60e3 });
   const acc = wd.accounts.get('a1');
   const s = wd.st('a1');
   s.drops = [Date.now(), Date.now(), Date.now()]; // 3 earlier drops, breaker is 4
   await wd.tick();
-  assert.equal(acc.keepAlive.enabled, false);
+  assert.equal(acc.keepAlive.enabled, true, 'auto reconnect stays on');
+  assert.ok(s.nextAttemptAt > Date.now(), 'it waits before coming back');
   assert.equal(launcher.kills[0], 'rejoin budget reached');
 });

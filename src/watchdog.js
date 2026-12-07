@@ -111,8 +111,9 @@ class Watchdog extends EventEmitter {
 
   /**
    * Rejoin budget. Every kick or disconnect restart counts. When `breakerDisconnects` of them fall
-   * inside `breakerWindowMin`, auto reconnect is switched off for that account: rejoining again and
-   * again is what gets accounts asked to verify. Returns true when the budget is spent.
+   * inside `breakerWindowMin`, the account rests until the oldest of them leaves the window, then
+   * auto reconnect brings it back by itself (rejoining again and again is what gets accounts asked
+   * to verify). Auto reconnect stays on. Returns true when the budget is spent.
    */
   recordDrop(acc, s, now = Date.now()) {
     const w = this.settings.get('watchdog');
@@ -121,13 +122,16 @@ class Watchdog extends EventEmitter {
     s.drops = (s.drops || []).filter((t) => now - t < windowMs);
     s.drops.push(now);
     if (s.drops.length < w.breakerDisconnects) return false;
-    acc.keepAlive.enabled = false;
+    const backAt = s.drops[0] + windowMs;
     s.drops = [];
-    s.issue = `paused: ${w.breakerDisconnects} disconnects in ${w.breakerWindowMin} min, auto reconnect stopped to avoid a verification`;
-    this.setStatus(s, 'off', s.issue);
-    if (this.accounts.save) this.accounts.save();
+    s.armed = true; // the client is closed next; it comes back once the rest is over
+    s.nextAttemptAt = backAt;
+    const at = new Date(backAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    s.issue = `resting: ${w.breakerDisconnects} disconnects in ${w.breakerWindowMin} min, back at ${at}`;
+    s.msg = s.issue;
+    this.setStatus(s, 'waiting', s.issue);
     log.warn(`${acc.username}: ${s.issue}`);
-    this.alerts.send('throttled', `${acc.username}: auto reconnect stopped`, `It disconnected ${w.breakerDisconnects} times within ${w.breakerWindowMin} minutes, so auto reconnect was turned off to stop rejoin attempts. Check the account's History, then turn auto reconnect back on when it is safe.`, { level: 'error', key: acc.id });
+    this.alerts.send('throttled', `${acc.username}: resting until ${at}`, `It disconnected ${w.breakerDisconnects} times within ${w.breakerWindowMin} minutes. Its client was closed so Roblox does not ask it to verify, and auto reconnect brings it back at ${at}.`, { level: 'error', key: acc.id });
     this.note(acc, 'breaker', s.issue);
     return true;
   }
@@ -192,7 +196,7 @@ class Watchdog extends EventEmitter {
         return;
       }
       if (!s.nextAttemptAt || s.nextAttemptAt < Date.now()) s.nextAttemptAt = Date.now() + rejoinDelay(s, w) + extraMs;
-      s.msg = `client ${byHand ? 'closed by hand' : 'exited'}${inst.killReason ? ` (${inst.killReason})` : ''}; relaunching`;
+      s.msg = inst.killReason === 'rejoin budget reached' && s.issue ? s.issue : `client ${byHand ? 'closed by hand' : 'exited'}${inst.killReason ? ` (${inst.killReason})` : ''}; relaunching`;
     });
   }
 

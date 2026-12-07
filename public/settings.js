@@ -118,7 +118,7 @@ function rowsSchema() {
       { id: 'recovery', title: 'Recovery', rows: [
         { id: 'reconnect', t: 'Auto reconnect', al: 'autoreconnect reconnect rejoin relaunch keepalive keep alive crash', d: 'When an account drops (kicked, disconnected, crashed, frozen or closed), it comes back into the same game.', more: 'Press Stop in the manager to close a client for good. A running client is never restarted because Roblox says it is not in a game.', goals: ['ingame'], c: 'toggle',
           get: () => !!(st.watchdog.rejoin || st.watchdog.restartOnCrash), set: (v) => ({ watchdog: { rejoin: v, restartOnCrash: v } }) },
-        { id: 'giveup', t: 'Give up after', d: 'Stops reconnecting an account that keeps dropping, so Roblox does not ask it to verify.', goals: ['ingame', 'safe'], c: 'custom',
+        { id: 'giveup', t: 'Rest after', al: 'give up breaker', d: 'An account that drops this often rests until the time is up, then comes back by itself. Keeps Roblox from asking it to verify.', goals: ['ingame', 'safe'], c: 'custom',
           html: () => `${ctl.num('giveup.n', st.watchdog.breakerDisconnects, '', { min: 0, max: 50, w: 58 })}<span class="mid">tries in</span>${ctl.num('giveup.m', st.watchdog.breakerWindowMin, 'min', { min: 5, max: 1440, w: 64 })}` },
         { id: 'afk', t: 'Anti-AFK', d: 'Keeps idle clients from being kicked after 20 minutes.', more: 'Waits until you pause your own typing, then sends the input below to each client in turn.', goals: ['ingame'], c: 'toggle', k: 'antiAfk.enabled',
           // "afk 15" turns it on and sets the interval

@@ -34,15 +34,16 @@ function setup(overWatchdog = {}) {
 const T0 = 1e12;
 const MIN = 60e3;
 
-test('the 3rd disconnect inside the window turns keep-alive off for that account only', () => {
+test('the 3rd disconnect inside the window rests that account, then it comes back by itself', () => {
   const { wd, acc, notes } = setup();
   const s = wd.st('a1');
   for (let i = 0; i < 2; i++) assert.equal(wd.recordDrop(acc, s, T0 + i * MIN), false);
-  assert.equal(acc.keepAlive.enabled, true);
   assert.equal(wd.recordDrop(acc, s, T0 + 2 * MIN), true);
-  assert.equal(acc.keepAlive.enabled, false);
+  assert.equal(acc.keepAlive.enabled, true, 'auto reconnect stays on');
+  assert.equal(s.nextAttemptAt, T0 + 60 * MIN, 'back once the first drop leaves the window');
+  assert.equal(s.armed, true);
   assert.match(s.issue, /3 disconnects in 60 min/);
-  assert.equal(s.status, 'off');
+  assert.equal(s.status, 'waiting');
   assert.equal(notes[0][0], 'breaker');
 });
 
