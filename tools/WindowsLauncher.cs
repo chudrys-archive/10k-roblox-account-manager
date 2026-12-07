@@ -114,7 +114,9 @@ internal static class WindowsLauncher
                 {
                     // An older version is running. Offer to close it (its Roblox clients keep running) and update in place.
                     var lockFile = Path.Combine(earlyDataDir, "manager.lock");
-                    if (MessageBox.Show("10k's Account Manager is open. Close it and update now?\n\nYour Roblox clients keep running.",
+                    // --update answers yes without asking (for scripted updates)
+                    bool unattended = Array.Exists(args, x => string.Equals(x, "--update", StringComparison.OrdinalIgnoreCase));
+                    if (!unattended && MessageBox.Show("10k's Account Manager is open. Close it and update now?\n\nYour Roblox clients keep running.",
                             FriendlyName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                         return 0;
                     QuitRunningManager(lockFile);
