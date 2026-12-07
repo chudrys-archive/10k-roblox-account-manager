@@ -373,9 +373,10 @@ class Watchdog extends EventEmitter {
   applyResume(now = Date.now(), rand = Math.random) {
     this.resumePlanned = true;
     const w = this.settings.get('watchdog');
-    if (w.resumeAfterRestart === false) return [];
     let saved = null;
     try { saved = readJson(this.resumeFile, null); } catch { saved = null; }
+    // With "bring accounts back after a restart" off, only a reconnect that was already under way when the manager closed is finished
+    if (w.resumeAfterRestart === false) saved = saved && Array.isArray(saved.pending) ? { ...saved, accounts: saved.pending } : null;
     const launchDelayMs = (Number(this.settings.get('launchDelaySec')) || 6) * 1000;
     const plan = planResume({ saved, accounts: this.accounts.list, now, launchDelayMs, rand });
     let n = 0;
@@ -395,10 +396,12 @@ class Watchdog extends EventEmitter {
   saveResume(now = Date.now()) {
     if (this.stopped) return;
     const ids = (this.accounts.list || []).filter((a) => a.keepAlive && a.keepAlive.enabled && this.st(a.id).armed).map((a) => a.id);
-    const key = JSON.stringify(ids);
+    // armed accounts with no client are mid-reconnect: those come back after a manager restart even with resume off
+    const pending = ids.filter((id) => !this.launcher.byAccount(id).length);
+    const key = JSON.stringify([ids, pending]);
     if (key === this.resumeSaved && now - this.resumeSavedAt < RESUME_REFRESH_MS) return;
     this.resumeSaved = key; this.resumeSavedAt = now;
-    try { atomicWrite(this.resumeFile, JSON.stringify({ at: now, accounts: ids })); } catch (e) { log.warn('could not save the resume list: ' + e.message); }
+    try { atomicWrite(this.resumeFile, JSON.stringify({ at: now, accounts: ids, pending })); } catch (e) { log.warn('could not save the resume list: ' + e.message); }
   }
 
   pickTarget(acc, s, w) {

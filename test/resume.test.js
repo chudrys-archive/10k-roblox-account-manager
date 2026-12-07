@@ -94,6 +94,18 @@ test('the setting turns resume off', async () => {
   assert.equal(wd.st('a1').status, 'idle');
 });
 
+test('with resume off, a reconnect that was under way when the manager closed is still finished', async () => {
+  const file = path.join(process.env.IRAM_DATA_DIR, 'pending.json');
+  fs.writeFileSync(file, JSON.stringify({ at: Date.now() - 30e3, accounts: ['a1', 'a2'], pending: ['a1'] }));
+  const settings = { ...DEFAULTS, watchdog: { ...DEFAULTS.watchdog, enabled: true, rejoin: true, restartOnCrash: true, resumeAfterRestart: false } };
+  const { wd, launcher } = setup({ file, settings });
+  await wd.tick();
+  wd.st('a1').nextAttemptAt = Date.now() - 1;
+  await wd.tick();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(launcher.launches, ['a1'], 'only the account that was mid-reconnect');
+});
+
 test('running accounts are written to the list; accounts stopped on purpose are not', async () => {
   const { wd, launcher, resumeFile } = setup();
   launcher.instances.set(7, { pid: 7, accountId: 'a1', startedAt: Date.now() - 60e3 });
