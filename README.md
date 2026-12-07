@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.3.3:** Fixes a client whose kicks were never noticed: its Roblox log was sometimes read before the launch tag was written and then never matched. A missing log is now looked for again every minute. Idle kicks (20 minutes AFK) no longer count toward "Rest after".
+
 **v9.3.2:** Notices pop up in the bottom-right corner, so they no longer cover the buttons at the top of a page.
 
 **v9.3.1:** A resting account keeps its "back at" time if the manager restarts.

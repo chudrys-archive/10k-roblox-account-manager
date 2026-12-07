@@ -90,3 +90,20 @@ test('a file read that never answers is given up and the next reads still work (
   assert.equal(r.data.toString(), 'abc', 'other files still read');
   assert.equal(made.length, 2, 'a fresh worker took over');
 });
+
+test('a log read early, before its tracker id is written, is still matched once the id appears', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rbxlogs-'));
+  const launcher = new EventEmitter();
+  const a = { pid: 1, btid: '1000000000000333', startedAt: Date.now() };
+  launcher.instances = new Map([[1, a]]);
+  const fa = path.join(dir, '0.749_20261207T024213Z_Player_799F0_last.log');
+  // Roblox writes ~14 KB of startup lines before the tracker id: the first read sees only those
+  fs.writeFileSync(fa, `${ts()},0.1,1,6 [FLog::Output] startup ${'x'.repeat(120)}\n`.repeat(60));
+  const lw = new LogWatcher({ launcher, dir });
+  await lw.tick();
+  assert.equal(lw.files.has(1), false);
+  fs.appendFileSync(fa, L.head(a.btid) + L.join(JOB1, 189707));
+  await lw.tick();
+  assert.equal(lw.files.get(1) && lw.files.get(1).file, fa);
+  assert.equal(a.logState.inGame, true);
+});

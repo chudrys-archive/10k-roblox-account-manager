@@ -275,7 +275,9 @@ class Watchdog extends EventEmitter {
           }
           log.warn(`${acc.username}: disconnected (${ls.reason}) and did not rejoin - restarting`);
           this.alerts.send('disconnect', `${acc.username}: disconnected`, `Reason: **${ls.reason}**${ls.code ? ` (code ${ls.code})` : ''}. Restarting the client.`, { key: acc.id });
-          if (this.recordDrop(acc, s)) { ls.disconnectedAt = 0; await this.launcher.kill([inst.pid], 'rejoin budget reached'); continue; }
+          // an idle kick (code 278) is Roblox's 20-minute timeout, not a sign of trouble: it never uses up the rejoin budget
+          const idleKick = Number(ls.code) === 278 || /idle/i.test(ls.reason || '');
+          if (!idleKick && this.recordDrop(acc, s)) { ls.disconnectedAt = 0; await this.launcher.kill([inst.pid], 'rejoin budget reached'); continue; }
           if (acc.keepAlive.target && acc.keepAlive.target.type === 'job') s.jobMisses++;
           await this.restart(acc, inst, `disconnected: ${ls.reason}`);
           continue;

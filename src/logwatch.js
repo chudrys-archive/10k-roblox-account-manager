@@ -39,6 +39,8 @@ const VERIFY_RE = /\b(?:captcha|funcaptcha|arkose|rblx-challenge|challengeRequir
  * Roblox teleports also disconnect briefly, so callers should only act when a disconnect is NOT
  * followed by a new join within a grace period while the process is still alive.
  */
+const HEAD_DONE_BYTES = 64 * 1024; // a log this long has finished writing its launch header
+
 class LogWatcher extends EventEmitter {
   constructor({ launcher, dir = LOG_DIR }) {
     super();
@@ -70,7 +72,10 @@ class LogWatcher extends EventEmitter {
 
   async tick() {
     const insts = [...this.launcher.instances.values()];
-    const unmatched = insts.filter((i) => !this.files.has(i.pid) && i.btid && !i.logMissing);
+    const now = Date.now();
+    // a client whose log was not found is looked for again once a minute, never given up for good
+    const unmatched = insts.filter((i) => !this.files.has(i.pid) && i.btid && (!i.logMissing || now - (i.logLookedAt || 0) > 60000));
+    for (const i of unmatched) if (i.logMissing) i.logLookedAt = now;
     if (unmatched.length) await this.match(unmatched);
     await Promise.all(insts.map((inst) => { const f = this.files.get(inst.pid); return f ? this.read(inst, f) : null; }));
     for (const [full, sf] of this.side) {
@@ -107,8 +112,10 @@ class LogWatcher extends EventEmitter {
           if (!r) continue;
           head = r.data.toString('utf8');
         }
-        // cache only once the header is surely flushed; a partial first read must not hide the tracker id forever
-        if (head.length >= 4096 || head.includes('suggestedBrowserTrackerId=')) this.headCache.set(c.full, head);
+        // Cache only a head that has the tracker id, or one so long the header is surely over. The id is
+        // written ~14 KB in, so an early read past 4 KB used to be cached without it and the client's log was
+        // never matched: kicks went unseen and auto reconnect never brought it back (9.3.3).
+        if (head.includes('suggestedBrowserTrackerId=') || head.length >= HEAD_DONE_BYTES) this.headCache.set(c.full, head);
         if (!head.includes(`suggestedBrowserTrackerId=${inst.btid}`)) continue;
         this.claimed.add(c.full);
         if (this.files.has(inst.pid)) {
