@@ -103,7 +103,19 @@ test('covered or unreadable windows are not judged, and the check does nothing w
   await covered.sc.runOnce(t0 + 60 * 60e3);
   assert.equal(covered.launcher.kills.length, 0);
   const off = build({ results: [ok(flat(1), 'Disconnected')], wcfg: { screenCheckSec: 0 } });
+  off.launcher.instances.get(100).logState = { inGame: true }; // its log is read, so the log covers it
   assert.deepEqual(await off.sc.runOnce(), []);
+});
+
+test('with the check off, a client whose log cannot be read is still watched for a disconnect dialog', async () => {
+  const t0 = Date.now();
+  const { sc, launcher } = build({ results: [ok(flat(1), 'Disconnected (Error Code: 278)'), ok(flat(1), 'Disconnected (Error Code: 278)')], wcfg: { screenCheckSec: 0 } });
+  launcher.instances.get(100).logMissing = true;
+  assert.deepEqual(await sc.runOnce(t0), []);
+  assert.deepEqual(await sc.runOnce(t0 + 30e3), [], 'at most once a minute');
+  const issues = await sc.runOnce(t0 + 60e3);
+  assert.equal(issues[0].kind, 'dialog');
+  assert.equal(launcher.kills.length, 1);
 });
 
 test('a client that only just started is not looked at yet', async () => {

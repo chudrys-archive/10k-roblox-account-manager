@@ -94,7 +94,11 @@ class ScreenCheck {
 
   async runOnce(now = Date.now()) {
     const w = this.settings.get('watchdog');
-    if (!w.screenCheckSec || !w.enabled || this.busy) return [];
+    // With the screen check off, clients whose Roblox log cannot be read (Roblox sometimes removes it) are still
+    // looked at once a minute for a disconnect dialog, so auto reconnect never misses them (9.3.4).
+    const blindOnly = !w.screenCheckSec;
+    if (!w.enabled || this.busy) return [];
+    if (blindOnly && now - (this.lastBlind || 0) < 55e3) return [];
     if (this.watchdog.guard && this.watchdog.guard.paused) return [];
     this.busy = true;
     try {
@@ -103,10 +107,12 @@ class ScreenCheck {
         const acc = this.accounts.get(inst.accountId);
         if (!acc || !acc.keepAlive || !acc.keepAlive.enabled) continue;
         if (now - (inst.startedAt || now) < w.graceSec * 1000) continue;
+        if (blindOnly && !(inst.logMissing || !inst.logState)) continue;
         targets.push({ inst, acc });
       }
       for (const pid of [...this.tracks.keys()]) if (!targets.some((t) => t.inst.pid === pid)) this.tracks.delete(pid);
       if (!targets.length) return [];
+      if (blindOnly) this.lastBlind = now;
       const results = await this.run(targets.map((t) => t.inst.pid));
       const issues = [];
       for (const r of results || []) {
@@ -121,7 +127,7 @@ class ScreenCheck {
         let issue = null;
         if (dialog === 'moderation') issue = { kind: 'moderation', detail: String(r.text).slice(0, 120) };
         else if (track.dialogHits >= DIALOG_HITS_NEEDED) issue = { kind: 'dialog', detail: String(r.text).slice(0, 120) };
-        else if (w.frozenMin && frozenMs > w.frozenMin * 60e3) issue = { kind: 'frozen', detail: `${Math.round(frozenMs / 60e3)} min` };
+        else if (!blindOnly && w.frozenMin && frozenMs > w.frozenMin * 60e3) issue = { kind: 'frozen', detail: `${Math.round(frozenMs / 60e3)} min` };
         if (!issue) continue;
         this.tracks.delete(r.pid);
         issues.push({ pid: r.pid, ...issue });
