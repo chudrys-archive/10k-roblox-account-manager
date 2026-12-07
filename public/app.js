@@ -434,6 +434,16 @@ function fmtHours(h) {
   if (h < 48) return `${h.toFixed(h < 10 ? 1 : 0)} h`;
   return `${Math.round(h / 24)} days`;
 }
+// Home card graph: memory over the last minutes, as a soft filled line that stretches to the card width.
+function sparkArea(values, trend) {
+  if (!values || values.length < 2) return '';
+  const w = 200; const h = 34;
+  const lo = Math.min(...values); const hi = Math.max(...values);
+  const span = Math.max(hi - lo, hi * 0.1, 1);
+  const xy = values.map((v, i) => [((i / (values.length - 1)) * w).toFixed(1), (h - 3 - ((v - lo) / span) * (h - 8)).toFixed(1)]);
+  const line = xy.map((p) => p.join(',')).join(' ');
+  return `<svg class="hc-graph ${esc(trend || '')}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${h} ${line} ${w},${h}" class="fill"/><polyline points="${line}" fill="none" vector-effect="non-scaling-stroke"/></svg>`;
+}
 // Autoscaled to the data, but never tighter than 10% of the top value, so ordinary jitter stays flat.
 function spark(values, trend) {
   if (!values || values.length < 2) return '<span class="muted small">\u2014</span>';
@@ -2402,6 +2412,7 @@ function renderHome() {
       <div class="hc-tags">${cap ? `<span class="hc-tag">Max ${cap} FPS</span>` : ''}${a.keepAlive.enabled && relaunchOn ? '<span class="hc-tag">Auto reconnect</span>' : ''}${dis ? '<span class="hc-tag err">Disconnected</span>' : ''}${i.hung ? '<span class="hc-tag err">Not responding</span>' : ''}${i.muted ? '<span class="hc-tag">Muted</span>' : ''}</div>
       <div class="hc-meters"><span>CPU</span><span class="meter"><span style="width:${cpuPct}%"></span></span><b${i.cpuHidden ? ' title="Windows does not report this client\'s CPU time"' : ''}>${i.cpuPct == null ? '\u2013' : i.cpuPct.toFixed(1) + '%'}</b>
         <span>Memory</span><span class="meter"><span style="width:${memPct}%"></span></span><b>${mb ? Math.round(mb) + ' MB' : '?'}</b></div>
+      ${sparkArea(i.growth && i.growth.spark, i.growth && i.growth.trend)}
       <div class="hc-act"><button class="btn sm" data-hact="focus">${icon('eye')}Show</button><button class="btn sm" data-hact="minimize">${icon('min')}Minimize</button><button class="btn sm icon hc-stop" data-hact="stop" title="Stop this client">${icon('stop')}</button></div>
     </div>`;
   }).join(''));
