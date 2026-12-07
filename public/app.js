@@ -477,12 +477,12 @@ function renderHealth() {
   const multi = S.settings.multiInstance && S.launcher.multi && S.launcher.multi.wanted ? S.launcher.multi : null;
   const exe = S.executor && S.executor.enabled ? S.executor : null;
   const cells = [
-    cell(S.runs && S.runs.build && S.runs.build.changed ? 'warn' : '', 'Clients', f.clients || 0, `queue ${S.launcher.queued.length}${S.launcher.unknown.length ? ` \u00b7 ${S.launcher.unknown.length} not started here` : ''}${S.runs && S.runs.exits ? ` \u00b7 ${S.runs.exits} unplanned exit${S.runs.exits === 1 ? '' : 's'} in 24 h` : ''}`,
+    cell(S.runs && S.runs.build && S.runs.build.changed ? 'warn' : '', 'Clients', f.clients || 0, [S.launcher.queued.length ? `${S.launcher.queued.length} queued` : '', S.launcher.unknown.length ? `${S.launcher.unknown.length} not started here` : '', S.runs && S.runs.exits ? `${S.runs.exits} unplanned exit${S.runs.exits === 1 ? '' : 's'} in 24 h` : ''].filter(Boolean).join(' \u00b7 ') || 'running now',
       S.runs && S.runs.build && S.runs.build.changed ? `Roblox build changed from ${S.runs.build.previous} to ${S.runs.build.current}. Memory baselines from earlier runs may not apply.` : (S.runs && S.runs.build && S.runs.build.current ? `Roblox build ${S.runs.build.current}` : '')),
     cell(free == null ? '' : lvl, 'Free commit', free == null ? '\u2014' : `${free.toFixed(1)} GB`,
       free == null ? 'no reading yet' : `${f.limitGB ? `of ${f.limitGB.toFixed(0)} GB` : 'limit unknown'}${stale ? ' (stale)' : ''}${f.room != null ? ` \u00b7 room for ${f.room} more` : ''}`,
       'Colour thresholds are defaults, not measured limits: amber under 40 GB free or under 6 h to the limit, red under 20 GB or under 2 h. Room for N more follows the launch gate: it plans at least 8 GB per client (clients grow over hours) and keeps 6 GB back.'),
-    ...(S.runs && S.runs.last ? [    cell(S.runs && S.runs.last ? 'warn' : 'ok', 'Last crash', S.runs && S.runs.last ? esc(fmtAgo(S.runs.last.at)) : 'None', S.runs && S.runs.last ? esc(S.runs.last.username || 'client') + ' \u00b7 ' + esc(S.runs.last.reason) : 'no unplanned exits in 24 h', 'The newest client that ended without the manager closing it, within the last 24 hours.')] : []),
+    ...(S.runs && S.runs.last ? [    cell(S.runs && S.runs.last ? 'warn' : 'ok', 'Last drop', S.runs && S.runs.last ? esc(fmtAgo(S.runs.last.at)) : 'None', S.runs && S.runs.last ? esc(S.runs.last.username || 'client') + ' \u00b7 ' + esc(S.runs.last.reason) : 'no unplanned exits in 24 h', 'The newest client that ended without the manager closing it, within the last 24 hours.')] : []),
     cell('', 'Client memory', `${(f.totalPrivGB || 0).toFixed(1)} GB`, `${rate != null && f.clients ? `${rate >= 0 ? '+' : ''}${rate.toFixed(0)} MB/min \u00b7 ${esc(trend.label)}` : 'private memory, all clients'}${f.cpuPct != null && f.clients ? ` \u00b7 CPU ${f.cpuPct.toFixed(0)}%` : ''}`),
     ...(trend.id === 'climbing' || (f.hoursToLimit != null && f.hoursToLimit < 6) ? [
     cell(trend.id === 'climbing' ? 'err' : trend.id === 'flat' ? 'ok' : '', 'Growth', rate == null ? 'measuring' : `${rate >= 0 ? '+' : ''}${rate.toFixed(0)} MB/min`,
@@ -491,22 +491,25 @@ function renderHealth() {
     cell(hoursCls, 'Time to limit', hrs || (f.gbPerHour == null ? 'measuring' : 'no growth'), `until ${f.keepFreeGB || 15} GB free`,
       'A projection from the last 15 minutes of growth, not a promise. It assumes the rate stays the same.')
     ] : []),
+  ];
+  const stat = (cls, label, value, hint, title = '') => `<div class="hstat ${cls}" title="${esc(title)}"><i class="dot ${cls}"></i><span class="hs-l">${label}</span><b>${value}</b>${hint ? `<span class="hs-h">${hint}</span>` : ''}</div>`;
+  const stats = [
     g.paused
-      ? cell('err', 'Automation', 'Paused', '<button class="btn sm" id="fleet-resume">Resume</button> captcha guard')
-      : cell(!wd || kaBad ? 'warn' : 'ok', 'Auto reconnect', wd ? 'On' : 'Off', `${ka} account${ka === 1 ? '' : 's'} covered${kaBad ? ` \u00b7 ${kaBad} reconnecting` : ''}`, 'Brings back an account whose client closed, crashed or was kicked. An account that keeps failing backs off and is paused after too many tries.'),
-    ...(multi ? [cell(multi.mutex === 'held' ? 'ok' : 'err', 'Multi-instance', multi.mutex === 'held' ? 'Active' : 'Needs fix',
-      multi.mutex === 'held' ? 'clients run side by side' : `<button class="btn sm" id="fleet-multi">Fix now</button> ${esc(multi.mutex === 'lock holder not running' ? 'lock holder not running' : 'a client owns the lock')}`,
+      ? stat('err', 'Automation', 'Paused', '<button class="btn sm" id="fleet-resume">Resume</button> captcha guard')
+      : stat(!wd || kaBad ? 'warn' : 'ok', 'Auto reconnect', wd ? 'On' : 'Off', `${ka} account${ka === 1 ? '' : 's'} covered${kaBad ? ` \u00b7 ${kaBad} reconnecting` : ''}`, 'Brings back an account whose client closed, crashed or was kicked. An account that keeps failing backs off and is paused after too many tries.'),
+    ...(multi ? [stat(multi.mutex === 'held' ? 'ok' : 'err', 'Multi-instance', multi.mutex === 'held' ? 'Active' : 'Needs fix',
+      multi.mutex === 'held' ? '' : `<button class="btn sm" id="fleet-multi">Fix now</button> ${esc(multi.mutex === 'lock holder not running' ? 'lock holder not running' : 'a client owns the lock')}`,
       "The manager holds Roblox's single-instance lock so several clients can run at once. Fix now frees the lock inside running clients without closing them and restarts the lock holder if it stopped.")] : []),
     ...(exe ? [(() => {
       const st = exe.status;
       const cls = st === 'running' ? 'ok' : (st === 'error' || st === 'throttled') ? 'err' : (st === 'closed' || st === 'standby' || st === 'waiting' || st === 'starting') ? 'warn' : '';
       const val = ({ running: 'Open', starting: 'Starting', waiting: 'Restarting', held: 'Held', closed: 'Closed', standby: 'Not open', throttled: 'Paused', error: 'Problem' })[st] || st;
       const canOpen = exe.pathKnown && (st === 'closed' || st === 'standby' || st === 'error');
-      const hint = st === 'running' ? `${exe.memMB} MB${exe.hook && exe.hook.configured ? ' \u00b7 attach file set' : ''}` : `${canOpen ? '<button class="btn sm" id="fleet-exec">Open now</button> ' : ''}${esc(exe.msg || '')}`;
-      return cell(cls, esc(exe.name.replace(/\.exe$/i, '')), val, hint, 'Your script executor. It is opened before clients launch and again if it closes while they run.');
+      const hint = st === 'running' ? '' : `${canOpen ? '<button class="btn sm" id="fleet-exec">Open now</button> ' : ''}${esc(exe.msg || '')}`;
+      return stat(cls, esc(exe.name.replace(/\.exe$/i, '')), val, hint, 'Your script executor. It is opened before clients launch and again if it closes while they run.');
     })()] : []),
   ];
-  setHtml('#health', cells.join(''));
+  setHtml('#health', `<div class="hfigs">${cells.join('')}</div><div class="hstats">${stats.join('')}</div>`);
   setHtml('#preflight', (S.preflight || []).map((p) => `<div class="pf ${p.level}"><span class="dot ${p.level === 'error' ? 'err' : p.level === 'warn' ? 'warn' : ''}"></span>${esc(p.text)}</div>`).join(''));
 }
 

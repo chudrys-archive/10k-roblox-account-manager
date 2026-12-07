@@ -145,7 +145,7 @@ function rowsSchema() {
           parse: (v) => parseColour(v), set: (v) => { setAccentHex(v); const i = $('#settings-form [data-c="accent.custom"]'); if (i) i.value = v; return null; } },
         { id: 'corners', t: 'Corners', d: 'How round panels, buttons and the navigation bar are.', goals: ['look'], c: 'custom', ...pickBy('look.corners', CORNERS), html: () => ctl.pills('look.corners', CORNERS, look.get('corners', 'default')) },
         { id: 'density', t: 'Density', d: 'Row height in the accounts list.', goals: ['look'], c: 'custom', ...pickBy('look.density', DENSITY), html: () => ctl.pills('look.density', DENSITY, store.get('compact', false) ? 'compact' : 'detailed') },
-        { id: 'motion', t: 'Motion', d: 'Liquid motion: pills flow, pages pour in, controls stretch. Kept on this PC.', goals: ['look'], c: 'custom', ...pickBy('look.motion', MOTION), html: () => ctl.pills('look.motion', MOTION, look.get('motion9', 'on')) },
+        { id: 'motion', t: 'Motion', d: 'How pages, menus and switches move. Kept on this PC.', goals: ['look'], c: 'custom', ...pickBy('look.motion', MOTION), html: () => ctl.pills('look.motion', MOTION, look.get('motion9', 'on')) },
       ] },
       { id: 'window', title: 'Window', rows: [
         { id: 'tray', t: 'Close to tray', d: 'The window hides; running clients and auto-rejoin keep working. Open it again from the tray icon.', c: 'toggle', get: () => !!st.tray.closeToTray, set: (v) => ({ tray: { closeToTray: v, ...(v ? { enabled: true } : {}) } }) },
@@ -289,7 +289,7 @@ function shutdownCtl() {
 
 // Themes are starting points: each sets the light/dark base and an accent, nothing else.
 const THEMES = [
-  ['glass', 'Glass', 'dark', '', ['#2a2e35', '#c9d3e0']],
+  ['glass', 'Black', 'dark', '', ['#000000', '#ededed']],
   ['midnight', 'Midnight', 'dark', '#7c8cff', ['#0b0d1a', '#7c8cff']],
   ['sakura', 'Sakura', 'dark', '#ff8fb8', ['#1a0f14', '#ff8fb8']],
   ['terminal', 'Terminal', 'dark', '#3ddc84', ['#050a06', '#3ddc84']],
@@ -340,13 +340,13 @@ function buildSettings() {
   ROWS = new Map();
   for (const a of schema) for (const s of a.secs) for (const r of s.rows || []) if (r.id) ROWS.set(r.id, r);
   const toc = schema.map((a) => `<div class="toc-area" data-area="${esc(a.area)}"><button type="button" class="toc-a" data-jump="area-${a.area.toLowerCase()}">${icon(a.icon)}<span>${esc(a.area)}</span></button>
-    <div class="toc-subs">${a.secs.map((s) => `<button type="button" class="toc-s" data-jump="sec-${s.id}">${esc(s.title)}</button>`).join('')}</div></div>`).join('');
+    <div class="toc-subs">${a.secs.filter((s) => !(a.secs.length === 1 && s.title === a.area)).map((s) => `<button type="button" class="toc-s" data-jump="sec-${s.id}">${esc(s.title)}</button>`).join('')}</div></div>`).join('');
   const goals = GOALS.map(([id, ic, t]) => `<button type="button" class="toc-a goal ${SET.goal === id ? 'on' : ''}" data-goal="${id}">${icon(ic)}<span>${esc(t)}</span></button>`).join('');
   $('#set-toc').innerHTML = SET.mode === 'goals' ? goals : toc;
   const presetName = S.presets && S.presets.list ? (S.presets.list.find((p) => p.id === S.presets.current) || {}).name : '';
   $('#settings-form').innerHTML = schema.map((a) => `<section class="set-area" id="area-${a.area.toLowerCase()}" data-area="${esc(a.area)}">
       <h2>${esc(a.area)}${a.area === 'Performance' ? `<span class="pstate"><i></i>${esc(presetName || 'Your own mix')}</span>` : ''}</h2>
-      ${a.secs.map((s) => `<div class="set-sec" id="sec-${s.id}"><h3>${esc(s.title)}</h3>${s.custom ? `<div class="sec-custom">${s.custom()}</div>` : `<div class="rows">${s.rows.filter((r) => !r.hidden).map(rowHtml).join('')}</div>`}</div>`).join('')}
+      ${a.secs.map((s) => `<div class="set-sec" id="sec-${s.id}">${s.title === a.area ? '' : `<h3>${esc(s.title)}</h3>`}${s.custom ? `<div class="sec-custom">${s.custom()}</div>` : `<div class="rows">${s.rows.filter((r) => !r.hidden).map(rowHtml).join('')}</div>`}</div>`).join('')}
     </section>`).join('') + '<div class="no-results" hidden></div><div class="set-end"></div>';
   hydrateIcons($('#settings-form'));
   SET.built = true;
