@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.5.3:** Recent runs: the reason follows the result without a stray gap.
+
 **v9.5.2:** Fixes two false reconnects: a client in a lobby server could show no network connection (Roblox's newer transport) and was restarted. A client whose log is read is now only restarted for a missing connection when its window shows a disconnect or error dialog. Recent runs read as short times with a status light instead of red text.
 
 **v9.5.1:** Second pass on the look. Monitor shows four clear figures with a quiet status line under them; Home's tools sit in one slim strip; Play drops the step numbers; drawn check boxes in tables; settings no longer repeat a heading twice; the default theme is called Black.
