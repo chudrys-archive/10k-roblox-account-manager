@@ -54,7 +54,7 @@
       return { value: hit[0], show: hit[1] };
     }
     if (r.c === 'text') return { value: v, show: v ? `"${v}"` : 'empty' };
-    return { error: 'not settable by typing' };
+    return { error: r.hint ? `${r.t}: ${r.hint}` : `${r.t} is on or off` };
   }
 
   /** text -> null (not a command) | { row, value, show, error } */

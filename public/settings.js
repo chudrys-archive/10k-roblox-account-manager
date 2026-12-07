@@ -56,7 +56,8 @@ const toggleNum = (k, on, unit, opts) => ({ c: 'togglenum', k, on, unit, opts })
 // type-to-set for custom rows: pick a pill by its name, or flip a switch
 function pickBy(cid, opts) {
   return {
-    parse: (v) => { const h = opts.find(([o, t]) => o === v || t.toLowerCase() === v) || opts.find(([, t]) => t.toLowerCase().startsWith(v)); return h ? { value: h[0], show: h[1] } : null; },
+    hint: opts.map(([, t]) => t).join(', '),
+    parse: (v) => { const n = (x) => String(x).toLowerCase().replace(/\s+/g, ''); const h = opts.find(([o, t]) => n(o) === n(v) || n(t) === n(v)) || opts.find(([, t]) => n(t).startsWith(n(v))); return h ? { value: h[0], show: h[1] } : null; },
     set: (v) => { const b = $(`#settings-form [data-c="${cid}"] [data-v="${v}"]`); if (b) onPill(cid, v, b); return null; },
   };
 }
@@ -68,6 +69,7 @@ function onOff(cid, patch) {
 }
 const CORNERS = [['square', 'Square'], ['soft', 'Soft'], ['default', 'Default'], ['round', 'Round'], ['rounder', 'Rounder']];
 const DENSITY = [['detailed', 'Detailed'], ['compact', 'Compact']];
+const WATCH = [[0, 'Off'], [6, '6 h'], [12, '12 h'], [24, '24 h']];
 const MOTION = [['on', 'On'], ['reduced', 'Reduced'], ['off', 'Off']];
 
 function rowsSchema() {
@@ -135,7 +137,7 @@ function rowsSchema() {
     ] },
     { area: 'Appearance', icon: 'contrast', secs: [
       { id: 'lookfeel', title: 'Look and feel', rows: [
-        { id: 'theme', t: 'Theme', al: 'dark light mode', d: 'System follows Windows (dark or light).', goals: ['look'], c: 'custom',
+        { id: 'theme', t: 'Theme', al: 'dark light mode', hint: 'Dark, Light, System', d: 'System follows Windows (dark or light).', goals: ['look'], c: 'custom',
           // "theme light", "dark mode"
           parse: (v, name) => { const m = (/^(dark|light|system)$/.exec(v) || (v === 'mode' && /^(dark|light)$/.exec(name))); return m ? { value: m[1], show: m[1][0].toUpperCase() + m[1].slice(1) } : null; },
           set: (v) => { setThemeMode(v); $$('#settings-form [data-c="look.theme"]').forEach((p) => pickPill(p, v)); return null; }, html: () => ctl.pills('look.theme', [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']], look.get('themeMode', store.get('theme', 'dark'))) },
@@ -156,8 +158,8 @@ function rowsSchema() {
           html: () => `<div class="pills" data-c="vault.mode"><button type="button" data-v="dpapi" class="${S.vaultMode !== 'scrypt' ? 'on' : ''}">Windows account</button><button type="button" data-v="scrypt" class="${S.vaultMode === 'scrypt' ? 'on' : ''}">Master password</button><i class="pill-ind"></i></div>` },
         ...(S.vaultMode === 'scrypt' ? [{ id: 'mpw', t: 'Master password', d: 'Changing it only re-wraps the key; cookies are not re-encrypted.', goals: ['safe'], c: 'custom', html: () => ctl.btn('Change\u2026', 'data-act="mp-change"') }] : []),
         { id: 'clip', t: 'Clear clipboard after copying a cookie', d: 'The cookie is wiped from the clipboard after this long.', goals: ['safe'], ...toggleNum('clearClipboardSec', 30, 's', { min: 5, max: 600 }) },
-        { id: 'watchsi', t: 'Watch sign-ins', d: 'Checks every account\'s sign-in in the background, so a dead one is known before a launch finds it.', goals: ['safe'], c: 'custom',
-          html: () => ctl.pills('watch.every', [[0, 'Off'], [6, '6 h'], [12, '12 h'], [24, '24 h']], st.validateEveryHours) },
+        { id: 'watchsi', t: 'Watch sign-ins', d: 'Checks every account\'s sign-in in the background, so a dead one is known before a launch finds it.', goals: ['safe'], c: 'custom', ...pickBy('watch.every', WATCH),
+          html: () => ctl.pills('watch.every', WATCH, st.validateEveryHours) },
         { id: 'checkstart', t: 'Check sign-ins at start', d: 'Every account is checked once when the manager opens.', goals: ['safe'], c: 'toggle', k: 'autoValidateOnStart' },
       ] },
     ] },
