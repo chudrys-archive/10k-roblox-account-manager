@@ -665,7 +665,10 @@ class Launcher extends EventEmitter {
           this.helper.call('park', { hwnd: p.hwnd, mode: 'off' }).catch(() => {});
         }
         inst.privMB = p.privMB;
-        { const c = cpuShare(inst.cpuPrev, p.cpuMs, Date.now(), CORES, inst.cpuPct == null ? null : inst.cpuPct); inst.cpuPrev = c.prev; inst.cpuPct = c.pct; }
+        // a client that has run a minute with zero CPU time is one Windows won't report on (not an idle one): show no number
+        inst.cpuHidden = p.cpuMs === 0 && Date.now() - inst.startedAt > 60000;
+        if (inst.cpuHidden) inst.cpuPct = null;
+        else { const c = cpuShare(inst.cpuPrev, p.cpuMs, Date.now(), CORES, inst.cpuPct == null ? null : inst.cpuPct); inst.cpuPrev = c.prev; inst.cpuPct = c.pct; }
         inst.handles = Number.isFinite(p.handles) ? p.handles : null;
         if (!(inst.peakPrivMB >= p.privMB)) inst.peakPrivMB = p.privMB;
         this.metrics.record(metricsKey(inst), p.privMB);
@@ -1488,7 +1491,7 @@ class Launcher extends EventEmitter {
     return {
       instances: [...this.instances.values()].map((i) => ({
         pid: i.pid, accountId: i.accountId, startedAt: i.startedAt, target: i.target, reason: i.reason,
-        memMB: i.memMB, privMB: i.privMB ?? null, cpuPct: i.cpuPct ?? null, handles: i.handles ?? null, capped: i.capApplied || 0, hung: i.hung, minimized: i.minimized, muted: !!i.muted, verified: i.verified ?? null,
+        memMB: i.memMB, privMB: i.privMB ?? null, cpuPct: i.cpuPct ?? null, cpuHidden: !!i.cpuHidden, handles: i.handles ?? null, capped: i.capApplied || 0, hung: i.hung, minimized: i.minimized, muted: !!i.muted, verified: i.verified ?? null,
         ...this.clientView(i),
         log: i.logState ? { inGame: i.logState.inGame, jobId: i.logState.jobId, placeId: i.logState.placeId, reason: i.logState.reason, disconnectedAt: i.logState.disconnectedAt || 0, graphicsApi: i.logState.graphicsApi || '', robloxVersion: i.logState.robloxVersion || '' } : null,
       })),

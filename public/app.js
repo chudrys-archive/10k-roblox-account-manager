@@ -495,6 +495,7 @@ function renderHealth() {
 }
 
 function cpuCell(i) {
+  if (i.cpuHidden) return '<td class="num"><span class="muted" title="Windows does not report this client\'s CPU time">\u2013</span></td>';
   if (i.cpuPct == null) return '<td class="num"><span class="muted">measuring</span></td>';
   const capped = i.capped ? ` <span class="cap-tag" title="Held to ${i.capped}% of the whole PC by the CPU cap in Settings">cap ${i.capped}%</span>` : '';
   return `<td class="num">${i.cpuPct.toFixed(1)}%${capped}</td>`;
@@ -2412,7 +2413,7 @@ function renderHome() {
       <div class="hc-top">${avatarOf(a)}<div class="hc-name"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">MAIN</span>' : ''}</b>
         <span class="muted" title="${esc(placeName(i.target && i.target.label) || 'In game')}">${fmtDur(Date.now() - i.startedAt)} \u00b7 ${esc(placeName(i.target && i.target.label) || 'In game')}</span></div><span class="dot ${tone}" title="${tone === 'ok' ? 'In game' : tone === 'warn' ? 'Not in a game' : 'Needs a look'}"></span></div>
       <div class="hc-tags">${cap ? `<span class="hc-tag">Max ${cap} FPS</span>` : ''}${a.keepAlive.enabled ? '<span class="hc-tag">Keep-alive</span>' : ''}${dis ? '<span class="hc-tag err">Disconnected</span>' : ''}${i.hung ? '<span class="hc-tag err">Not responding</span>' : ''}${i.muted ? '<span class="hc-tag">Muted</span>' : ''}</div>
-      <div class="hc-meters"><span>CPU</span><span class="meter"><span style="width:${cpuPct}%"></span></span><b>${i.cpuPct == null ? '\u2013' : i.cpuPct.toFixed(1) + '%'}</b>
+      <div class="hc-meters"><span>CPU</span><span class="meter"><span style="width:${cpuPct}%"></span></span><b${i.cpuHidden ? ' title="Windows does not report this client\'s CPU time"' : ''}>${i.cpuPct == null ? '\u2013' : i.cpuPct.toFixed(1) + '%'}</b>
         <span>Memory</span><span class="meter"><span style="width:${memPct}%"></span></span><b>${mb ? Math.round(mb) + ' MB' : '?'}</b></div>
       <div class="hc-act"><button class="btn sm" data-hact="focus">${icon('eye')}Show</button><button class="btn sm" data-hact="minimize">${icon('min')}Minimize</button><button class="btn sm icon hc-stop" data-hact="stop" title="Stop this client">${icon('stop')}</button></div>
     </div>`;

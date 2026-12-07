@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.0.13:** A client whose CPU time Windows hides shows a dash instead of a false 0%.
+
 **v9.0.12:** Type "watch sign-ins 6h". A value that is not a choice lists the choices.
 
 **v9.0.11:** Type "corners round", "motion reduced", "density compact", "clean logs on" or "updates off". Favorites are never saved twice. Target and Use as launch target go to Play.
