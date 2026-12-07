@@ -798,6 +798,14 @@ const ACT = {
       const st = await call('/ui/proxifyre/status', {}).catch(() => null);
       if (st && !st.setupRunning && (st.ok === false ? st.needsSetup : (!st.installed || !st.configured || !st.task))) return offerProxySetup();
     }
+    // launching an account that is already playing closes its client first: say so instead of surprising anyone
+    const playing = ids.filter((id) => instOf(id));
+    if (playing.length) {
+      const names = playing.map((id) => nameOf(accById(id))).join(', ');
+      const ok = await confirmDialog(playing.length === 1 ? `${names} is already playing` : `${playing.length} accounts are already playing`,
+        `${playing.length === 1 ? 'Its client' : `Their clients (${names})`} will close and start again in the new place.`, { ok: 'Relaunch' });
+      if (!ok) return;
+    }
     const { input, jobId } = launchInput();
     const r = await call('/ui/launch', { ids, input, jobId, sameServer: $('#same-server').checked });
     toast('info', `Launching ${r.queued} → ${r.target.label}`);
