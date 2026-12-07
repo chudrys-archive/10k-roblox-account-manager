@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.0.3:** keep-alive only relaunches a client that closed. It no longer restarts an open client because Roblox says it is not in a game, and opening the manager no longer starts accounts by itself (both were on by default; existing settings are moved over once).
+
 **v9.0.2:** fixes clients crashing on load: the memory cap is now a soft limit that starts 3 minutes after launch and is never under 1536 MB (Max alts no longer sets one). The Home page now warns in red when a tool has swapped its own DLL into the Roblox folder, which makes every client close about a minute after it starts.
 
 **v8.1:** the layout now follows RoAlt's: black surfaces, a floating pill navigation bar (Home, Play, Accounts, Performance, Servers, Monitor, Settings), a two-step Play page (who, then where), live client cards on Home, and Settings split into areas. Features that app doesn't have were removed from the interface (Experiments, memory snapshots and maps, cookie checker, ban checker); the executor watch stays. The installer now adds the app to Windows Settings > Apps, so it can be uninstalled from there.

@@ -10,7 +10,7 @@ const assert = require('node:assert');
 const EventEmitter = require('events');
 const { Watchdog, planResume } = require('../src/watchdog');
 const { DEFAULTS } = require('../src/settings');
-Object.assign(DEFAULTS.watchdog, { enabled: true, rejoin: true, restartOnCrash: true }); // the keep-alive tests run with recovery on (it is off by default since 9.0)
+Object.assign(DEFAULTS.watchdog, { enabled: true, rejoin: true, restartOnCrash: true, resumeAfterRestart: true }); // these tests run with recovery and resume on (both off by default)
 
 const mk = (id, extra = {}) => ({ id, userId: Number(id.replace(/\D/g, '')) || 1, username: id, status: 'valid', keepAlive: { enabled: true, target: { type: 'game', placeId: 5, label: '5' } }, ...extra });
 

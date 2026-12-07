@@ -1424,7 +1424,7 @@ const SETTINGS = [
     ['watchdog.resumeAfterRestart', 'bool', 'Bring accounts back after a restart', 'If the PC restarts or the manager crashes while keep-alive accounts are running, they are launched again one at a time. Accounts you closed yourself stay closed, and a list older than 12 hours is ignored'],
     ['watchdog.breakerDisconnects', 'num', 'Stop keep-alive after this many disconnects (0 = off)', 'Kicks and lost connections inside the window below turn keep-alive off for that account, so it stops rejoining and does not get asked to verify'],
     ['watchdog.breakerWindowMin', 'num', 'Disconnect window (minutes)'],
-    ['watchdog.presenceCheck', 'bool', 'Presence fallback check', 'Also asks Roblox whether the account is in a game (catches clients stuck without any log signal)'],
+    ['watchdog.presenceCheck', 'bool', 'Presence fallback check', 'Also asks Roblox whether the account is in a game and shows it as the status. It never closes or restarts a client'],
     ['watchdog.disconnectGraceSec', 'num', 'Restart after disconnect (seconds)', 'Kicks and lost connections are read from the client log. Teleports reconnect within seconds and are ignored'],
     ['watchdog.presenceIntervalSec', 'num', 'Presence check interval (seconds)'],
     ['watchdog.graceSec', 'num', 'Grace period after launch (seconds)'],

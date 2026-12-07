@@ -6,7 +6,7 @@ const { validName } = require('./executor');
 
 const FILE = path.join(DATA, 'settings.json');
 // Bump when the safe defaults change. Installs saved at an older version get the safe defaults once.
-const SETTINGS_VERSION = 3;
+const SETTINGS_VERSION = 4;
 
 const DEFAULTS = {
   settingsVersion: SETTINGS_VERSION,
@@ -63,9 +63,9 @@ const DEFAULTS = {
   watchdog: {
     enabled: false,            // derived: on while Auto-rejoin or Auto-restart is on
     startOnEnable: false,      // false: keep-alive only relaunches a client that was open and then closed; true: it also starts accounts that are not running
-    resumeAfterRestart: true,  // after a PC restart or a manager crash, keep-alive accounts that were running are launched again, one at a time (never ones you closed yourself)
+    resumeAfterRestart: false, // opt-in: after a PC restart or a manager crash, keep-alive accounts that were running are launched again, one at a time (never ones you closed yourself)
     tickSec: 5,
-    presenceCheck: true,
+    presenceCheck: false,      // opt-in: ask Roblox whether the account is in a game; only shown as status, never restarts a client
     presenceIntervalSec: 45,
     graceSec: 240,             // don't judge presence right after launch
     badChecksToRestart: 3,
@@ -180,6 +180,12 @@ class Settings extends EventEmitter {
       w.relaunchDelaySec = up(w.relaunchDelaySec, 60);
       w.maxRelaunchesPerHour = Math.min(Number(w.maxRelaunchesPerHour) || 6, 6);
       w.breakerDisconnects = Math.min(Number(w.breakerDisconnects) || 3, 3);
+    }
+    if (Object.keys(saved).length && from < 4) {
+      // one-time: keep-alive only relaunches a client that closed. Nothing restarts a running client or starts one when the manager opens.
+      Object.assign(this.data.watchdog, { rejoin: false, resumeAfterRestart: false, presenceCheck: false, noJoinRestartMin: 0, restartEveryMin: 0, killHungAfterSec: 0 });
+      // keep-alive stays on for anyone who used it: a closed client is still relaunched
+      if (saved.watchdog && (saved.watchdog.enabled === true || saved.watchdog.rejoin === true)) this.data.watchdog.restartOnCrash = true;
     }
     { // a file from before Auto-rejoin and Auto-restart were split out: a watchdog that was on means both
       const sw = saved.watchdog || {};

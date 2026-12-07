@@ -73,9 +73,9 @@ function exitBurst(times, now = Date.now(), rand = Math.random) {
 const PRESENCE = { 0: 'Offline', 1: 'Online (not in game)', 2: 'In game', 3: 'In Studio', 4: 'Invisible' };
 
 /**
- * Keep-alive: for every account with keepAlive.enabled, make sure a client is running AND actually
- * in a game. Detects: crashed/closed client, hung window, kicked/disconnected (presence says not
- * in game while the process still lives), and optionally does scheduled restarts.
+ * Keep-alive: for every account with keepAlive.enabled, relaunch a client that was open and then closed (crash or
+ * closed window). Opt-in extras: rejoin after a logged disconnect, kill a hung window, scheduled restarts. Presence
+ * is only shown as status and never restarts a running client.
  * Failures back off exponentially; relaunches are capped per hour so a broken game can't loop forever.
  */
 class Watchdog extends EventEmitter {
@@ -454,13 +454,9 @@ class Watchdog extends EventEmitter {
         this.setStatus(s, 'running', `In game${p.lastLocation ? ': ' + p.lastLocation : ''}`);
       } else if (p.userPresenceType === 0 || p.userPresenceType === 1) {
         s.badChecks++;
-        this.setStatus(s, 'running', `${PRESENCE[p.userPresenceType]} (${s.badChecks}/${w.badChecksToRestart})`);
-        if (s.badChecks >= w.badChecksToRestart && this.launcher.instances.has(inst.pid)) {
-          log.warn(`${acc.username}: client alive but not in a game (kicked/disconnected?) - restarting`);
-          if (this.recordDrop(acc, s)) { s.badChecks = 0; await this.launcher.kill([inst.pid], 'rejoin budget reached'); return; }
-          if (t && t.type === 'job') s.jobMisses++;
-          await this.restart(acc, inst, 'disconnected/kicked');
-        }
+        this.setStatus(s, 'running', PRESENCE[p.userPresenceType]);
+        // Presence only reports. A client that is open is never closed or restarted because Roblox says it is not in a game:
+        // that judged loading screens, menus and teleports as kicks and reopened clients that were fine.
       }
       // 3 (Studio) / 4 (Invisible): can't judge, leave it alone
     } finally { s.presenceBusy = false; }

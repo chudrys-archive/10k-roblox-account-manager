@@ -31,29 +31,22 @@ function setup() {
   return { wd, launcher, acc };
 }
 
-test('launches when not running, then restarts after repeated not-in-game presence', async () => {
+test('launches when not running, and never restarts an open client because presence says it is not in a game', async () => {
   const { wd, launcher } = setup();
   await wd.tick();
   await new Promise((r) => setImmediate(r));
   assert.equal(launcher.launches.length, 1, 'should launch once');
 
-  let presenceType = 2;
-  api.getPresence = async () => [{ userPresenceType: presenceType, gameId: 'g', placeId: 5 }];
+  api.getPresence = async () => [{ userPresenceType: 1, gameId: null, placeId: null }]; // online, not in a game (menu, loading, teleport)
   const s = wd.st('a1');
-  await wd.checkPresence(wd.accounts.get('a1'), [...launcher.instances.values()][0], s);
-  assert.equal(s.badChecks, 0);
-
-  presenceType = 1; // online but not in game = kicked
   const inst = [...launcher.instances.values()][0];
-  await wd.checkPresence(wd.accounts.get('a1'), inst, s);
-  assert.equal(launcher.kills.length, 0, 'one bad check is not enough');
-  await wd.checkPresence(wd.accounts.get('a1'), inst, s);
-  assert.equal(launcher.kills.length, 0, 'two bad checks are not enough either');
-  await wd.checkPresence(wd.accounts.get('a1'), inst, s);
-  assert.deepEqual(launcher.kills, ['disconnected/kicked']);
-  assert.ok(s.nextAttemptAt > Date.now(), 'relaunch is delayed');
+  for (let i = 0; i < 6; i++) await wd.checkPresence(wd.accounts.get('a1'), inst, s);
+  assert.deepEqual(launcher.kills, [], 'presence only reports');
+  assert.match(s.msg, /not in game/);
 
-  // after delay passes it relaunches
+  // the client closes: then keep-alive relaunches it
+  launcher.instances.delete(inst.pid);
+  launcher.emit('exit', { ...inst, exitCode: 1 });
   s.nextAttemptAt = Date.now() - 1;
   await wd.tick();
   await new Promise((r) => setImmediate(r));

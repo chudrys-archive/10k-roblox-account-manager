@@ -34,14 +34,14 @@ test('an install saved before the safe defaults gets them once, and keeps everyt
   assert.equal(d.onAlreadyRunning, 'skip');
   assert.equal(d.alerts.webhook, 'https://discord.com/api/webhooks/1/abc', 'alerts are kept');
   assert.equal(d.favorites[0].name, 'keep me', 'favorites are kept');
-  assert.equal(d.settingsVersion, 3);
+  assert.equal(d.settingsVersion, 4);
   const onDisk = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  assert.equal(onDisk.settingsVersion, 3, 'migration is written to disk');
+  assert.equal(onDisk.settingsVersion, 4, 'migration is written to disk');
   assert.equal(DEFAULTS.antiAfk.enabled, false, 'DEFAULTS is not mutated by the migration');
 });
 
 test('an install already on the current version keeps the choices the user made', () => {
-  fs.writeFileSync(FILE, JSON.stringify({ settingsVersion: 3, antiAfk: { enabled: true }, fastProfile: 'low' }));
+  fs.writeFileSync(FILE, JSON.stringify({ settingsVersion: 4, antiAfk: { enabled: true }, fastProfile: 'low' }));
   const d = new Settings().get();
   assert.equal(d.antiAfk.enabled, true);
   assert.equal(d.fastProfile, 'low');
@@ -53,7 +53,7 @@ test('a fresh install starts on the safe defaults', () => {
   assert.equal(d.antiAfk.enabled, false);
   assert.equal(d.watchdog.killHungAfterSec, 0);
   assert.equal(d.onAlreadyRunning, 'skip');
-  assert.equal(d.settingsVersion, 3);
+  assert.equal(d.settingsVersion, 4);
 });
 
 test('a fresh install is set up for several clients plus an executor', () => {
@@ -118,7 +118,7 @@ test('an install saved on version 2 gets calmer pacing once, and never loses a c
   assert.equal(d.watchdog.badChecksToRestart, 3);
   assert.equal(d.watchdog.graceSec, 240);
   assert.equal(d.watchdog.disconnectGraceSec, 45);
-  assert.equal(d.settingsVersion, 3);
+  assert.equal(d.settingsVersion, 4);
   fs.writeFileSync(FILE, JSON.stringify({
     settingsVersion: 2, launchDelaySec: 45, signInGapSec: 300,
     watchdog: { relaunchDelaySec: 120, maxRelaunchesPerHour: 3, breakerDisconnects: 2 },
@@ -129,4 +129,27 @@ test('an install saved on version 2 gets calmer pacing once, and never loses a c
   assert.equal(d.watchdog.relaunchDelaySec, 120);
   assert.equal(d.watchdog.maxRelaunchesPerHour, 3);
   assert.equal(d.watchdog.breakerDisconnects, 2);
+});
+
+test('an install saved on version 3 gets keep-alive that only relaunches closed clients', () => {
+  fs.writeFileSync(FILE, JSON.stringify({
+    settingsVersion: 3,
+    watchdog: { enabled: true, rejoin: true, restartOnCrash: false, resumeAfterRestart: true, presenceCheck: true, noJoinRestartMin: 10, restartEveryMin: 60, killHungAfterSec: 30 },
+  }));
+  const w = new Settings().get().watchdog;
+  assert.equal(w.rejoin, false);
+  assert.equal(w.resumeAfterRestart, false);
+  assert.equal(w.presenceCheck, false);
+  assert.equal(w.noJoinRestartMin, 0);
+  assert.equal(w.restartEveryMin, 0);
+  assert.equal(w.killHungAfterSec, 0);
+  assert.equal(w.restartOnCrash, true, 'a closed client is still relaunched');
+  assert.equal(w.enabled, true);
+});
+
+test('a fresh install does not resume clients or watch presence', () => {
+  fs.rmSync(FILE, { force: true });
+  const w = new Settings().get().watchdog;
+  assert.equal(w.resumeAfterRestart, false);
+  assert.equal(w.presenceCheck, false);
 });
