@@ -448,9 +448,9 @@ class Watchdog extends EventEmitter {
       this.note(acc, 'screen', `Moderation message on screen: ${detail}`);
       return;
     }
-    const reason = kind === 'frozen' ? `screen frozen for ${detail}` : `error dialog on screen: ${detail}`;
+    const reason = kind === 'frozen' ? `screen frozen for ${detail}` : kind === 'offline' ? `dropped: ${detail}` : `error dialog on screen: ${detail}`;
     log.warn(`${acc.username}: ${reason} - restarting`);
-    this.alerts.send('disconnect', `${acc.username}: ${kind === 'frozen' ? 'frozen' : 'error dialog'}`, `${reason}. Restarting the client.`, { key: acc.id });
+    this.alerts.send('disconnect', `${acc.username}: ${kind === 'frozen' ? 'frozen' : kind === 'offline' ? 'dropped' : 'error dialog'}`, `${reason}. Restarting the client.`, { key: acc.id });
     const idleKick = /\b278\b|idle/i.test(String(detail || ''));
     if (!idleKick && this.recordDrop(acc, s)) { await this.launcher.kill([inst.pid], 'rejoin budget reached'); return; }
     await this.restart(acc, inst, reason);

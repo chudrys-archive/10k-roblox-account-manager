@@ -45,18 +45,18 @@ function trackFrame(track, fp, now) {
 }
 
 /**
- * Pure: pids that hold a UDP socket open to the outside (not only on 127.0.0.1), from `netstat -ano` text.
- * A Roblox client in a server always has one (its game connection, bound to 0.0.0.0); one sitting on a
- * Disconnected dialog only has loopback sockets left.
+ * Pure: pids with a UDP socket connected to a remote server, from `netstat -ano -p UDP` text. A Roblox client
+ * in a server always has one (its game connection, e.g. 0.0.0.0:52881 -> 128.116.56.33:55249); one sitting on a
+ * Disconnected dialog or a dead loading screen has only loopback or unconnected (*:*) sockets.
  */
 function gamePids(netstatText) {
   const out = new Set();
   for (const line of String(netstatText || '').split(/\r?\n/)) {
-    const m = line.trim().match(/^UDP\s+(\S+)\s+\S+\s+(\d+)$/i);
+    const m = line.trim().match(/^UDP\s+(\S+)\s+(\S+)\s+(\d+)$/i);
     if (!m) continue;
-    const local = m[1];
-    if (/^127\.|^\[::1\]/.test(local)) continue;
-    out.add(Number(m[2]));
+    const [, local, remote] = m;
+    if (/^127\.|^\[::1\]/.test(local) || /^\*:\*$/.test(remote) || /^127\./.test(remote)) continue; // must be connected to a server
+    out.add(Number(m[3]));
   }
   return out;
 }
@@ -152,8 +152,9 @@ class ScreenCheck {
           this.offline.set(t.inst.pid, n);
           if (n < OFFLINE_HITS_NEEDED) continue;
           this.offline.delete(t.inst.pid);
-          issues.push({ pid: t.inst.pid, kind: 'dialog', detail: 'no game connection (its Roblox log is gone)' });
-          await this.watchdog.screenIssue(t.acc, t.inst, 'dialog', 'no game connection (its Roblox log is gone)');
+          const detail = `no connection to a game server for ${OFFLINE_HITS_NEEDED} min`;
+          issues.push({ pid: t.inst.pid, kind: 'offline', detail });
+          await this.watchdog.screenIssue(t.acc, t.inst, 'offline', detail);
         }
       }
       const looked = targets.filter((t) => !issues.some((i) => i.pid === t.inst.pid));

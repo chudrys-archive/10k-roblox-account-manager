@@ -127,7 +127,8 @@ test('a client that only just started is not looked at yet', async () => {
 test('gamePids: only sockets open beyond loopback count as a game connection', () => {
   const txt = ['Active Connections', '  Proto  Local Address          Foreign Address        State           PID',
     '  UDP    127.0.0.1:56587        *:*                                    4672',
-    '  UDP    0.0.0.0:52881          *:*                                    8692',
+    '  UDP    0.0.0.0:52881          128.116.56.33:55249                    8692',
+    '  UDP    0.0.0.0:62591          *:*                                    9000',
     '  UDP    127.0.0.1:52880        *:*                                    8692'].join('\r\n');
   assert.deepEqual([...gamePids(txt)], [8692]);
 });
@@ -147,7 +148,7 @@ test('a client with no readable log and no game connection for 3 checks is recon
 test('a client with a game connection is never reconnected by the network check', async () => {
   const t0 = Date.now();
   const covered = [{ pid: 100, ok: false, covered: true }];
-  const { sc, launcher } = build({ results: [covered, covered, covered, covered], wcfg: { screenCheckSec: 0 }, netstat: async () => '  UDP    0.0.0.0:5    *:*    100' });
+  const { sc, launcher } = build({ results: [covered, covered, covered, covered], wcfg: { screenCheckSec: 0 }, netstat: async () => '  UDP    0.0.0.0:5    128.116.1.1:55000    100' });
   launcher.instances.get(100).logMissing = true;
   for (let i = 0; i < 4; i++) await sc.runOnce(t0 + i * 60e3);
   assert.equal(launcher.kills.length, 0);
