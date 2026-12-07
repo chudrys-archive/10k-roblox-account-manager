@@ -1204,3 +1204,6 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
 @keyframes pourIn2 { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tab.active { animation: pourIn2 var(--t-slow) var(--ease-out) both; }
 :root[data-motion="reduced"] .tab.active { animation: fadeIn .14s linear both; }
+/* 9.0.5: one keep-alive button that shows its state */
+.ka-btn { transition: background var(--t, .2s) ease, border-color var(--t, .2s) ease, color var(--t, .2s) ease; }
+.ka-btn.on { border-color: color-mix(in srgb, var(--ok, #4ade80) 55%, transparent); color: var(--ok, #4ade80); background: color-mix(in srgb, var(--ok, #4ade80) 10%, transparent); }

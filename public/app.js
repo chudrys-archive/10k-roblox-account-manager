@@ -960,8 +960,7 @@ $('#selbar').addEventListener('click', (e) => {
 
 // side panel buttons
 bind($('#btn-launch'), () => ACT.launch(needSel()));
-bind($('#btn-ka-on'), () => ACT.keepAlive(needSel(), true));
-bind($('#btn-ka-off'), () => ACT.keepAlive(needSel(), false));
+bind($('#btn-ka-on'), () => { const ids = needSel(); return ACT.keepAlive(ids, !ids.every((id) => accById(id)?.keepAlive?.enabled)); });
 bind($('#btn-validate'), () => ACT.validate(selIds()));
 // Cookie checker: validate cookies without adding them
 bind($('#btn-check-ban'), async () => {
@@ -1037,7 +1036,7 @@ function renderAfk() {
 
 function renderWindows() {
   const u = S.launcher.unknown;
-  $('#untracked').innerHTML = u.length ? `<div class="muted" style="margin-bottom:4px">Not started by the manager:</div>` + u.map((x) => `<div style="display:flex;align-items:center;gap:6px;margin-top:4px"><span class="mono">PID ${x.pid}</span><span class="muted">${x.memMB} MB</span><span class="spacer"></span><button class="btn sm" data-upid="${x.pid}">Close</button></div>`).join('') : '';
+  $('#untracked').innerHTML = u.length ? `<div class="muted" style="margin-bottom:4px">Not started by the manager:</div>` + u.map((x) => `<div style="display:flex;align-items:center;gap:6px;margin-top:4px">${x.title && x.title !== 'Roblox' ? `<b>${esc(x.title)}</b><span class="muted mono">PID ${x.pid}</span>` : `<span class="mono">PID ${x.pid}</span>`}<span class="muted">${x.memMB} MB</span><span class="spacer"></span><button class="btn sm" data-upid="${x.pid}">Close</button></div>`).join('') : '';
 }
 $('#untracked').addEventListener('click', (e) => {
   const b = e.target.closest('[data-upid]'); if (b) run(() => call('/ui/kill', { pids: [Number(b.dataset.upid)] }));
@@ -2426,6 +2425,10 @@ function renderPlay() {
   const list = playList();
   const n = selIds().length;
   $('#play-count').textContent = `${n} of ${S.accounts.length} picked`;
+  const kaAll = n > 0 && selIds().every((id) => accById(id)?.keepAlive?.enabled);
+  $('#btn-ka-on').classList.toggle('on', kaAll);
+  $('#ka-label').textContent = kaAll ? 'Keep-alive is on' : 'Keep-alive';
+  $('#btn-ka-on').title = kaAll ? 'Click to turn keep-alive off for the picked accounts' : 'Relaunch the picked accounts if their client closes';
   $('#play-all').textContent = list.length && list.every((a) => selected.has(a.id)) ? 'Clear' : 'Select all';
   setHtml('#pick-grid', list.length ? list.map((a) => {
     const [txt, tone] = playState(a);
