@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.2.10:** Fixes 9.2.9 showing a blank page when the manager reopened on Settings. A new test catches this kind of startup mistake.
+
 **v9.2.9:** Settings opens on Launching (Performance has its own button). The Servers list shows a spinner while it loads.
 
 **v9.2.8:** The Servers page loads the game from Play every time you open it. Account status reads "Signed in". The last "keep-alive" wording is now "auto reconnect".

@@ -227,6 +227,7 @@ function needSel() { const ids = selIds(); if (!ids.length) throw new Error('Sel
 function launchInput() { return { input: $('#launch-input').value.trim(), jobId: $('#launch-job').value.trim() }; }
 
 // ============================================================ tabs
+let settingsSec = ''; // declared before showTab: the first showTab call runs while the script loads
 function showTab(name) {
   const asPerf = name === 'performance';
   if (asPerf) { name = 'settings'; settingsSec = 'Performance'; }
@@ -1645,7 +1646,6 @@ $('#settings-form').addEventListener('click', (e) => {
     }
   });
 });
-let settingsSec = '';
 const secKey = (h) => h.textContent.trim().toLowerCase();
 // Settings areas, like the sidebar of the app they mirror: each area shows all of its sections together.
 const SET_AREAS = [
