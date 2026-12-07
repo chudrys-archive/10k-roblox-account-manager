@@ -1216,3 +1216,5 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
 #srv-table tbody tr { animation: rowIn var(--t) var(--ease-out) both; }
 :root[data-motion="off"] #settings-form .row, :root[data-motion="off"] #settings-form .set-sec, :root[data-motion="off"] #srv-table tbody tr { animation: none !important; }
 #btn-fav-add { flex: 0 0 44px; }
+.hc-act .hc-stop { flex: 0 0 32px; color: var(--err, #f87171); }
+.hc-act .hc-stop:hover { background: color-mix(in srgb, var(--err, #f87171) 14%, transparent); }

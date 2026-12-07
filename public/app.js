@@ -2355,6 +2355,17 @@ let playGroup = '';
 let playFilter = '';
 const avatarOf = (a) => `<div class="avatar">${a.avatarUrl ? `<img src="${esc(a.avatarUrl)}" alt="" loading="lazy">` : `<div class="ph">${esc(String(nameOf(a)).slice(0, 2).toUpperCase())}</div>`}</div>`;
 
+// Game names for place IDs, so Home says "Attack on Titan Revolution" rather than a number. Looked up once per place.
+const gameNames = new Map();
+function placeName(label) {
+  const id = /^\d+$/.test(String(label || '').trim()) ? String(label).trim() : '';
+  if (!id) return label;
+  if (gameNames.has(id)) return gameNames.get(id) || label;
+  gameNames.set(id, '');
+  call('/ui/game-info', { input: id }).then((r) => { if (r && r.info && r.info.name) { gameNames.set(id, r.info.name); renderHome(); } }).catch(() => {});
+  return label;
+}
+
 function renderHome() {
   if (!S || S.locked) return;
   const insts = S.launcher.instances;
@@ -2363,9 +2374,9 @@ function renderHome() {
   $('#home-title').textContent = n ? `${n} account${n === 1 ? '' : 's'} playing` : 'Home';
   const where = n ? (insts.find((i) => i.target && i.target.label) || {}).target : null;
   const w = S.settings.watchdog || {};
-  const rejoinOn = !!(w.rejoin || w.restartOnCrash);
+  const relaunchOn = !!w.restartOnCrash;
   setHtml('#home-sub', n
-    ? `${where && where.label ? `In ${esc(where.label)}. ` : ''}Auto-rejoin is ${rejoinOn ? 'on' : 'off'}. <button type="button" class="linkbtn" data-home-rejoin="${rejoinOn ? 0 : 1}">${rejoinOn ? 'Turn off' : 'Turn on'}</button>`
+    ? `${where && where.label ? `In ${esc(placeName(where.label))}. ` : ''}${relaunchOn ? 'Clients that close are relaunched.' : 'Clients that close stay closed.'} <button type="button" class="linkbtn" data-home-rejoin="${relaunchOn ? 0 : 1}">${relaunchOn ? 'Turn off' : 'Turn on'}</button>`
     : 'Nothing is running right now.');
   const cpu = f.cpuPct != null ? Math.max(0, Math.min(100, f.cpuPct)) : null;
   const afkOn = !!((S.antiAfk && S.antiAfk.enabled) || (S.settings.antiAfk && S.settings.antiAfk.enabled));
@@ -2390,11 +2401,11 @@ function renderHome() {
     const cpuPct = i.cpuPct == null ? 0 : Math.min(100, i.cpuPct * 4);
     return `<div class="hcard ${tone}" data-id="${esc(a.id)}">
       <div class="hc-top">${avatarOf(a)}<div class="hc-name"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">MAIN</span>' : ''}</b>
-        <span class="muted">${esc((i.target && i.target.label) || 'In game')} \u00b7 ${fmtDur(Date.now() - i.startedAt)}</span></div><span class="dot ${tone}" title="${tone === 'ok' ? 'In game' : tone === 'warn' ? 'Not in a game' : 'Needs a look'}"></span></div>
+        <span class="muted">${esc(placeName(i.target && i.target.label) || 'In game')} \u00b7 ${fmtDur(Date.now() - i.startedAt)}</span></div><span class="dot ${tone}" title="${tone === 'ok' ? 'In game' : tone === 'warn' ? 'Not in a game' : 'Needs a look'}"></span></div>
       <div class="hc-tags">${cap ? `<span class="hc-tag">Max ${cap} FPS</span>` : ''}${a.keepAlive.enabled ? '<span class="hc-tag">Keep-alive</span>' : ''}${dis ? '<span class="hc-tag err">Disconnected</span>' : ''}${i.hung ? '<span class="hc-tag err">Not responding</span>' : ''}${i.muted ? '<span class="hc-tag">Muted</span>' : ''}</div>
       <div class="hc-meters"><span>CPU</span><span class="meter"><span style="width:${cpuPct}%"></span></span><b>${i.cpuPct == null ? '\u2013' : i.cpuPct.toFixed(1) + '%'}</b>
         <span>Memory</span><span class="meter"><span style="width:${memPct}%"></span></span><b>${mb ? Math.round(mb) + ' MB' : '?'}</b></div>
-      <div class="hc-act"><button class="btn sm" data-hact="focus">${icon('eye')}Show</button><button class="btn sm" data-hact="minimize">${icon('min')}Minimize</button><button class="btn sm ghost icon" data-hact="stop" title="Stop this client">${icon('stop')}</button></div>
+      <div class="hc-act"><button class="btn sm" data-hact="focus">${icon('eye')}Show</button><button class="btn sm" data-hact="minimize">${icon('min')}Minimize</button><button class="btn sm icon hc-stop" data-hact="stop" title="Stop this client">${icon('stop')}</button></div>
     </div>`;
   }).join(''));
 }
@@ -2404,7 +2415,7 @@ $('#tab-home').addEventListener('change', (e) => {
 });
 $('#tab-home').addEventListener('click', (e) => {
   const rj = e.target.closest('[data-home-rejoin]');
-  if (rj) { const on = rj.dataset.homeRejoin === '1'; run(async () => { await call('/ui/settings', { watchdog: { rejoin: on, restartOnCrash: on } }); toast('ok', on ? 'Auto-rejoin and Auto-restart are on for clients you launch from now' : 'Auto-rejoin is off'); }); return; }
+  if (rj) { const on = rj.dataset.homeRejoin === '1'; run(async () => { await call('/ui/settings', { watchdog: { restartOnCrash: on } }); toast('ok', on ? 'Clients that close are relaunched' : 'Clients that close stay closed'); }); return; }
   const hc = e.target.closest('[data-hc]');
   if (hc) { homeCompact = hc.dataset.hc === '1'; store.set('homeCompact', homeCompact); renderHome(); return; }
   const b = e.target.closest('[data-hact]');
