@@ -21,7 +21,7 @@ test('report contains the useful sections', () => {
   const r = buildReport({ state, logs, now: Date.UTC(2026, 10, 25), versions: { app: '7.1.4', node: 'v24', os: 'Windows' } });
   for (const s of ['## Roblox', '## Findings', '## Fleet right now', '## Accounts', '## Settings', '## Recent activity']) assert.match(r, new RegExp(s));
   assert.match(r, /Clients: 2, queued: 1/);
-  assert.match(r, /Total 2 \(1 valid, 1 banned\), keep-alive on: 1/);
+  assert.match(r, /Total 2 \(1 valid, 1 banned\), auto reconnect on: 1/);
   assert.match(r, /changed from 0\.747/);
 });
 

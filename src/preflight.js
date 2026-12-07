@@ -32,7 +32,7 @@ function preflight({ settings = {}, facts = {} } = {}) {
   }
 
   const bad = (facts.accounts || []).filter((a) => a.keepAlive && a.keepAlive.enabled && a.status && a.status !== 'valid');
-  if (bad.length) add('warn', 'keepalive-invalid', 'Keep-alive is on for ' + bad.length + ' account(s) whose cookie is not valid: ' + bad.slice(0, 5).map((a) => a.username).join(', ') + (bad.length > 5 ? ', ...' : '') + '.');
+  if (bad.length) add('warn', 'keepalive-invalid', 'Auto reconnect is on for ' + bad.length + ' account(s) whose cookie is not valid: ' + bad.slice(0, 5).map((a) => a.username).join(', ') + (bad.length > 5 ? ', ...' : '') + '.');
 
   if (facts.multiInstance === false) add('info', 'single-instance', 'Only one Roblox client can run at a time. Turn on "Allow more than one Roblox client" to run several.');
 

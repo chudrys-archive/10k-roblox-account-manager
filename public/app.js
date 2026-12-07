@@ -239,7 +239,9 @@ function showTab(name) {
   if (name === 'servers' && S && !S.locked) { // open on the game picked on Play, so there is nothing to type
     const box = $('#srv-place'), from = ($('#launch-input') || {}).value || '';
     let ok = false; try { ok = !!parsePlace(from); } catch { /* not a place */ }
-    if (box && !box.value.trim() && ok) { box.value = from.trim(); run(() => loadServers(false)); }
+    if (box && !box.value.trim() && ok) box.value = from.trim();
+    let want = null; try { want = parsePlace(box ? box.value : ''); } catch { /* empty or not a place */ }
+    if (want && want !== srvPlaceId) run(() => loadServers(false)); // nothing shown yet for this game
   }
   if (name === 'logs') { errCount = 0; renderNav(); renderLogs(); }
   if (name === 'settings') { renderSettings(true); refreshBackups().catch(() => {}); if (asPerf) $('#tab-settings').scrollTop = 0; }
@@ -680,7 +682,7 @@ function renderTable() {
       <td><div class="acc"><div class="avatar">${a.avatarUrl ? `<img src="${esc(a.avatarUrl)}" alt="" loading="lazy">` : `<div class="ph">${initials}</div>`}<span class="st ${inst ? 'on' : queued ? 'busy' : ''}"></span></div>
         <div style="min-width:0"><div class="nm">${esc(nameOf(a))}${a.main ? ' <span class="main-tag" title="Your Main account: left out of select-all, Close all and scheduled restarts">MAIN</span>' : ''}${a.perf ? ' <span class="perf-tag" title="Has its own FPS / graphics / window size">custom perf</span>' : ''}</div><div class="meta">${esc(a.alias ? a.username : a.displayName)} · ${a.userId}${a.description ? ' · ' + esc(a.description) : ''}</div></div></div></td>
       <td><span class="tag">${esc(a.group)}</span></td>
-      <td><span class="badge ${esc(a.status)}" title="${esc(a.statusMsg || 'checked ' + fmtAgo(a.lastValidatedAt))}">${esc(a.status === 'invalid' ? 'login needed' : a.status === 'verify' ? 'needs verification' : a.status)}</span></td>
+      <td><span class="badge ${esc(a.status)}" title="${esc(a.statusMsg || 'checked ' + fmtAgo(a.lastValidatedAt))}">${esc(a.status === 'invalid' ? 'Login needed' : a.status === 'verify' ? 'Needs verification' : a.status === 'valid' ? 'Signed in' : a.status === 'banned' ? 'Banned' : a.status)}</span></td>
       <td>${fmtNum(a.robux)}</td>
       <td>${clientCell(a)}</td>
       <td><div class="row-actions">
@@ -821,7 +823,7 @@ const ACT = {
   async restart(ids) { await call('/ui/restart', { ids }); toast('info', `Restarting ${ids.length} client(s)…`); },
   async hop(ids, preferSmall = false) { await call('/ui/server-hop', { ids, preferSmall }); toast('info', `Finding new servers for ${ids.length} account(s)…`); },
   async keepAlive(ids, on) {
-    if (!on) { await call('/ui/keepalive', { ids, enabled: false }); return toast('ok', 'Keep-alive off'); }
+    if (!on) { await call('/ui/keepalive', { ids, enabled: false }); return toast('ok', 'Auto reconnect off'); }
     const { input, jobId } = launchInput();
     const r = await call('/ui/keepalive', { ids, enabled: true, input, jobId });
     toast('ok', `Auto reconnect on → ${r.target.label}`);

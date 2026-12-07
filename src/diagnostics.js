@@ -66,7 +66,7 @@ function buildReport({ state = {}, logs = [], now = Date.now(), versions = {} } 
   L.push('## Accounts');
   const by = {};
   for (const a of accounts) by[a.status || 'unknown'] = (by[a.status || 'unknown'] || 0) + 1;
-  L.push(`Total ${accounts.length}${Object.keys(by).length ? ` (${Object.entries(by).map(([k, v]) => `${v} ${k}`).join(', ')})` : ''}, keep-alive on: ${accounts.filter((a) => a.keepAlive && a.keepAlive.enabled).length}`);
+  L.push(`Total ${accounts.length}${Object.keys(by).length ? ` (${Object.entries(by).map(([k, v]) => `${v} ${k}`).join(', ')})` : ''}, auto reconnect on: ${accounts.filter((a) => a.keepAlive && a.keepAlive.enabled).length}`);
   L.push('Account names, cookies and passwords are not included.', '');
 
   L.push('## Settings');

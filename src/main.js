@@ -165,9 +165,9 @@ async function main() {
     history.add(acc.id, 'verify', `Roblox asked for verification (${where})`);
     const pids = launcher.byAccount(acc.id).map((i) => i.pid);
     if (pids.length) launcher.kill(pids, 'needs verification').catch((e) => log.warn('close on verification: ' + e.message));
-    alerts.send('invalid', `${acc.username}: needs verification`, `Roblox asked this account to verify (${where}). Its client was closed and keep-alive paused. Open the account in the browser from the manager, complete the check, then click Validate.`, { level: 'error', key: acc.id, force: true });
+    alerts.send('invalid', `${acc.username}: needs verification`, `Roblox asked this account to verify (${where}). Its client was closed and auto reconnect paused. Open the account in the browser from the manager, complete the check, then click Validate.`, { level: 'error', key: acc.id, force: true });
     if (guard.trip(acc, where)) {
-      alerts.send('captchaGuard', 'Automation paused', `${acc.username} hit a captcha / verification. Keep-alive rejoins, restarts, server hops and API launches are stopped for every account until you press Resume in the manager.`, { level: 'error', key: 'guard' });
+      alerts.send('captchaGuard', 'Automation paused', `${acc.username} hit a captcha / verification. Auto reconnect, restarts, server hops and API launches are stopped for every account until you press Resume in the manager.`, { level: 'error', key: 'guard' });
     }
   });
   logwatch.on('verification', (inst) => {
