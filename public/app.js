@@ -628,7 +628,7 @@ function clientCell(a) {
     const pres = wd?.presence;
     const presLoc = pres && pres.userPresenceType === 2 ? pres.lastLocation : '';
     const presWarn = pres && (pres.userPresenceType === 0 || pres.userPresenceType === 1) && lg?.inGame ? ' · Roblox reports not in game – rechecking' : '';
-    const loc = disconnected ? `Disconnected: ${lg.reason}` : (presLoc || (lg?.jobId ? `Server ${lg.jobId.slice(0, 8)}` : inst.target?.label) || '') + presWarn;
+    const loc = disconnected ? `Disconnected: ${lg.reason}` : (presLoc || (lg?.jobId ? `Server ${lg.jobId.slice(0, 8)}` : placeName(inst.target?.label)) || '') + presWarn;
     const afk = S.antiAfk.per[inst.pid];
     const afkTxt = !disconnected && S.antiAfk.enabled && afk && a.fields?.antiAfk !== 'off' ? ` · AFK nudge ${fmtIn(afk.next)}` : '';
     const badge = inst.hung ? '<span class="badge error" title="Windows reports this client is not responding">Not responding</span>'
