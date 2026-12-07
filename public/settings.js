@@ -141,7 +141,10 @@ function rowsSchema() {
           // "theme light", "dark mode"
           parse: (v, name) => { const m = (/^(dark|light|system)$/.exec(v) || (v === 'mode' && /^(dark|light)$/.exec(name))); return m ? { value: m[1], show: m[1][0].toUpperCase() + m[1].slice(1) } : null; },
           set: (v) => { setThemeMode(v); $$('#settings-form [data-c="look.theme"]').forEach((p) => pickPill(p, v)); return null; }, html: () => ctl.pills('look.theme', [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']], look.get('themeMode', store.get('theme', 'dark'))) },
-        { id: 'themes', t: 'Themes', d: 'Ready-made colours to start from. Pick one, then change anything.', goals: ['look'], c: 'custom', wide: true, html: themesCtl },
+        { id: 'themes', t: 'Themes', al: 'skin look', d: 'Ready-made colours to start from. Pick one, then change anything.', goals: ['look'], c: 'custom', wide: true, html: themesCtl,
+          hint: THEMES.map((x) => x[1]).join(', '),
+          parse: (v) => { const t = THEMES.find((x) => x[0] === v || x[1].toLowerCase() === v); return t ? { value: t[0], show: t[1] } : null; },
+          set: (v) => { applyThemePreset(v); $$('#settings-form [data-theme-pick]').forEach((x) => x.classList.toggle('on', x.dataset.themePick === v)); return null; } },
         { id: 'accent', t: 'Accent colour', d: 'Buttons, switches and highlights. Pick a preset or any colour.', goals: ['look'], c: 'custom', wide: true, html: accentCtl },
         { id: 'corners', t: 'Corners', d: 'How round panels, buttons and the navigation bar are.', goals: ['look'], c: 'custom', ...pickBy('look.corners', CORNERS), html: () => ctl.pills('look.corners', CORNERS, look.get('corners', 'default')) },
         { id: 'density', t: 'Density', d: 'Row height in the accounts list.', goals: ['look'], c: 'custom', ...pickBy('look.density', DENSITY), html: () => ctl.pills('look.density', DENSITY, store.get('compact', false) ? 'compact' : 'detailed') },
@@ -287,6 +290,7 @@ function shutdownCtl() {
 
 // Themes are starting points: each sets the light/dark base and an accent, nothing else.
 const THEMES = [
+  ['glass', 'Glass', 'dark', '', ['#2a2e35', '#c9d3e0']],
   ['midnight', 'Midnight', 'dark', '#7c8cff', ['#0b0d1a', '#7c8cff']],
   ['sakura', 'Sakura', 'dark', '#ff8fb8', ['#1a0f14', '#ff8fb8']],
   ['terminal', 'Terminal', 'dark', '#3ddc84', ['#050a06', '#3ddc84']],
@@ -294,7 +298,7 @@ const THEMES = [
   ['paper', 'Paper', 'light', '#e07a3f', ['#f6f1e7', '#e07a3f']],
 ];
 function themesCtl() {
-  const cur = look.get('themeName', '');
+  const cur = look.get('themeName', '') || 'glass';
   return `<div class="themes">${THEMES.map(([id, n, , , [a, b]]) => `<button type="button" class="theme-chip ${cur === id ? 'on' : ''}" data-theme-pick="${id}"><span class="dots"><i style="background:${a}"></i><i style="background:${b}"></i></span>${esc(n)}</button>`).join('')}</div>`;
 }
 const SWATCHES = ['#f1f1f3', '#c6f432', '#e75ce6', '#f9a8d4', '#fb923c', '#fbbf24', '#facc15', '#5eead4', '#60a5fa', '#a78bfa'];
@@ -767,11 +771,12 @@ function applyAccentHex() {
 function applyThemePreset(id) {
   const t = THEMES.find((x) => x[0] === id);
   if (!t) return;
-  look.set('themeName', id);
+  const glass = id === 'glass'; // the default look: no skin, and your own accent stays
+  look.set('themeName', glass ? '' : id);
   setThemeMode(t[2]);
   look.set('themeMode', t[2]);
-  document.documentElement.setAttribute('data-skin', id);
-  setAccentHex(t[3]);
+  if (glass) document.documentElement.removeAttribute('data-skin'); else document.documentElement.setAttribute('data-skin', id);
+  if (t[3]) setAccentHex(t[3]);
   $$('#settings-form [data-c="look.theme"]').forEach((p) => pickPill(p, t[2]));
 }
 function applySkin() { const n = look.get('themeName', ''); if (n) document.documentElement.setAttribute('data-skin', n); else document.documentElement.removeAttribute('data-skin'); }
