@@ -255,7 +255,7 @@ function placeNavInd() {
   else { navInd.style.height = b.offsetHeight + 'px'; navInd.style.width = ''; navInd.style.transform = `translateY(${b.offsetTop}px)`; }
   if (!navIndPlaced) { navIndPlaced = true; requestAnimationFrame(() => requestAnimationFrame(() => { navInd.style.transition = ''; })); }
 }
-new ResizeObserver(placeNavInd).observe($('.nav'));
+{ const ro = new ResizeObserver(() => placeNavInd()); ro.observe($('.nav')); $$('.nav button').forEach((b) => ro.observe(b)); } // follow labels as they grow and shrink
 window.addEventListener('resize', placeNavInd);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeNavInd);
 showTab(['home', 'play', 'accounts', 'servers', 'clients', 'settings'].includes(store.get('tab.v2')) ? store.get('tab.v2') : 'home');
