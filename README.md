@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.2.6:** Opening a page brings its cards in one after another. Table numbers and the status line use the same font as the rest of the page.
+
 **v9.2.5:** A Glass chip in Themes returns to the default glass look. Type "theme glass" or "theme ocean" to switch skins. The background stars are softer.
 
 **v9.2.4:** Auto reconnect also brings back a client that has been frozen (not responding) for 3 minutes.

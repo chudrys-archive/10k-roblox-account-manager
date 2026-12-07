@@ -1333,3 +1333,14 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
 :root:not([data-skin]) .pick.on .pk-cb::after, :root:not([data-skin]) .chk input:checked + i::after {
   content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
+
+/* 9.2.6: numbers in the glass tables use the UI font with even-width digits, like the rest of the page. */
+:root:not([data-skin]) .fleet-table td.num { font-family: var(--font); font-size: 13px; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+:root:not([data-skin]) .side-status .conn { font-family: var(--font); text-transform: none; letter-spacing: 0; font-size: 11.5px; }
+/* Cards arrive one after another when a page opens (first few only; off with Motion off or reduced). */
+:root:not([data-skin]):not([data-motion="off"]):not([data-motion="reduced"]) .tab.active > * { animation: pourIn2 var(--t-slow) var(--ease-out) both; }
+:root:not([data-skin]) .tab.active > :nth-child(2) { animation-delay: 35ms; }
+:root:not([data-skin]) .tab.active > :nth-child(3) { animation-delay: 70ms; }
+:root:not([data-skin]) .tab.active > :nth-child(4) { animation-delay: 105ms; }
+:root:not([data-skin]) .tab.active > :nth-child(n+5) { animation-delay: 140ms; }
+:root:not([data-skin]):not([data-motion="off"]):not([data-motion="reduced"]) .tab.active { animation: none; }
