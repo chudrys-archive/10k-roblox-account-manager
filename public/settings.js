@@ -760,8 +760,8 @@ function setAccentHex(hex, live = false) {
 const DEFAULT_ACCENT = '#0a0a0b'; // black: the default primary colour since 9.4.2
 function applyAccentHex() {
   const de = document.documentElement;
-  // one-time move to black for anyone still on the old default (no colour picked, or the old near-white "default" swatch)
-  if (!look.get('accentV3', '')) { const old = (look.get('accentHex', '') || '').toLowerCase(); if (!old || old === '#f1f1f3') look.set('accentHex', DEFAULT_ACCENT); look.set('accent', ''); look.set('accentV3', '1'); } // the old named accents (blue, teal...) give way too
+  // one-time move to black (9.4.5): black became the primary colour for everyone; any colour can be picked again after
+  if (!look.get('accentV4', '')) { look.set('accentHex', DEFAULT_ACCENT); look.set('accent', ''); look.set('accentV4', '1'); }
   const hex = look.get('accentHex', '') || DEFAULT_ACCENT;
   const rgb = hexToRgb(hex);
   if (!rgb) { ['--accent', '--accent-text', '--on-accent', '--accent-soft'].forEach((p) => de.style.removeProperty(p)); de.removeAttribute('data-accent-dark'); return; }
