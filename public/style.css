@@ -1071,9 +1071,9 @@ html.has-bg .topbar, html.has-bg main { background: transparent; }
 .set-mode { background: var(--surface); }
 .set-mode button { padding: 6px 16px; font-size: 13px; }
 
-.sel { position: relative; display: inline-flex; }
-.sel select { appearance: none; -webkit-appearance: none; padding: 7px 34px 7px 13px; min-width: 150px; border-radius: var(--r); background: var(--surface2); border: 1px solid var(--line2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
-.sel .i { position: absolute; right: 11px; top: 50%; translate: 0 -50%; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
+div.sel { position: relative; display: inline-flex; }
+div.sel select { appearance: none; -webkit-appearance: none; padding: 7px 34px 7px 13px; min-width: 150px; border-radius: var(--r); background: var(--surface2); border: 1px solid var(--line2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+div.sel .i { position: absolute; right: 11px; top: 50%; translate: 0 -50%; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
 .numbox { display: inline-flex; align-items: center; gap: 7px; }
 .numbox input { padding: 7px 10px; border-radius: var(--r); background: var(--surface2); border: 1px solid var(--line2); font: inherit; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 .numbox input::-webkit-inner-spin-button { opacity: .4; }

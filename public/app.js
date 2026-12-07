@@ -146,7 +146,7 @@ function closeDialog() {
 function confirmDialog(title, text, { ok = 'Confirm', danger = false, check = '' } = {}) {
   return new Promise((resolve) => {
     const d = openDialog(`<h2>${esc(title)}</h2><p class="lead">${esc(text)}</p>
-      ${check ? `<label class="check" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="cf-check"> ${esc(check)}</label>` : ''}
+      ${check ? `<label class="check" style="display:flex;gap:8px;align-items:center;justify-content:flex-start;margin-top:12px;cursor:pointer"><input type="checkbox" id="cf-check" style="width:auto;flex:none;margin:0"> ${esc(check)}</label>` : ''}
       <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" id="cf-ok">${esc(ok)}</button></div>`);
     $('#cf-ok', d).addEventListener('click', () => {
       const checked = !!$('#cf-check', d)?.checked;

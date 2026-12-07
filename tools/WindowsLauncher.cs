@@ -110,6 +110,24 @@ internal static class WindowsLauncher
                 IOException copyErr = null;
                 try { File.Copy(currentExe, installedExe, overwrite: true); }
                 catch (IOException ex) { copyErr = ex; }
+                if (copyErr != null && !isInstalledCopy && !instanceAlive)
+                {
+                    // The manager is not running, so whatever still holds the installed exe is a leftover window or tray
+                    // stub from a quit manager. End those (only copies of the installed exe) and try once more.
+                    int me = Process.GetCurrentProcess().Id;
+                    foreach (var p in Process.GetProcesses())
+                    {
+                        try
+                        {
+                            if (p.Id == me) continue;
+                            if (string.Equals(p.MainModule.FileName, Path.GetFullPath(installedExe), StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); }
+                        }
+                        catch { }
+                    }
+                    copyErr = null;
+                    try { File.Copy(currentExe, installedExe, overwrite: true); }
+                    catch (IOException ex) { copyErr = ex; }
+                }
                 if (copyErr != null && !isInstalledCopy)
                     throw new InvalidOperationException(
                         "Could not replace the installed copy of the manager — it may still be running.\n" +
