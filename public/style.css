@@ -1357,3 +1357,29 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
 .spin-dot { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -2px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 /* 9.3.2: toasts rise from the bottom-right corner, clear of the page header controls */
 #toasts { top: auto; bottom: 20px; right: 20px; flex-direction: column-reverse; }
+
+/* 9.4.2: black (or any very dark) primary colour on the dark theme: fills stay black with a light rim and white text,
+   and anything drawn as a line or bar in the primary colour turns light so it stays visible. */
+:root[data-accent-dark][data-theme="dark"] { --accent-text: #eef0f3; --accent-soft: rgba(255, 255, 255, .08); }
+:root[data-accent-dark][data-theme="dark"] .btn.primary,
+:root[data-accent-dark][data-theme="dark"] .selbar .btn.primary,
+:root[data-accent-dark][data-theme="dark"] .nav .nav-ind,
+:root[data-accent-dark][data-theme="dark"] .nav button.active,
+:root[data-accent-dark][data-theme="dark"] .seg button.on,
+:root[data-accent-dark][data-theme="dark"] .captcha-tile.selected,
+:root[data-accent-dark][data-theme="dark"] .main-tag {
+  background: #050506 !important; color: #fff !important; border-color: rgba(255, 255, 255, .22) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px rgba(255, 255, 255, .16), 0 8px 20px -10px rgba(0, 0, 0, .9) !important;
+}
+:root[data-accent-dark][data-theme="dark"] .switch input:checked + span,
+:root[data-accent-dark][data-theme="dark"] .tg input:checked + i,
+:root[data-accent-dark][data-theme="dark"] .chk input:checked + i,
+:root[data-accent-dark][data-theme="dark"] .pick.on .pk-cb {
+  background: #050506 !important; border-color: rgba(255, 255, 255, .35) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25) !important;
+}
+:root[data-accent-dark][data-theme="dark"] .meter > span,
+:root[data-accent-dark][data-theme="dark"] .pfill span { background: #e8eaee !important; box-shadow: none !important; }
+:root[data-accent-dark][data-theme="dark"] .hc-graph,
+:root[data-accent-dark][data-theme="dark"] .spin-dot { color: #e8eaee; border-top-color: #e8eaee; }
+:root[data-accent-dark][data-theme="dark"] .pick.on { background: rgba(255, 255, 255, .06); }
+:root[data-accent-dark][data-theme="dark"] ::selection { background: #e8eaee; color: #0a0a0b; }
