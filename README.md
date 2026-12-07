@@ -2,7 +2,7 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
-**v9.0.5:** A typed setting shows the row it will change. Play has one keep-alive button that shows whether it is on. Home names the Roblox windows the manager did not start.
+**v9.0.5:** Clients that Roblox hands to its hidden tray copy are followed (they stay tracked, small and kept alive), and that copy no longer steals new launches. A typed setting shows the row it will change. Play has one keep-alive button that shows whether it is on. Home names the Roblox windows the manager did not start.
 
 **v9.0.4:** Settings: type a setting and a value in the search box ("fps 10", "rejoin off", "texture lowest") and press Enter. Niche options are gone (bandwidth limit, shutdown timer, launch arguments, restart timers, local API, sounds, background image, the Goals view). One clear switch, "Relaunch when a client closes", and turning keep-alive on for an account switches it on. Smoother navigation, and the keep-alive status no longer repeats its countdown.
 

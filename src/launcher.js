@@ -341,6 +341,7 @@ function cancelledError(accountId) {
 }
 
 /** How long after launch before a working-set ceiling is set (the client loads first). */
+const TRAY_HANDOFF_MS = 90 * 1000; // how long after a launch the game may still move to Roblox's tray copy
 const WS_CAP_DELAY_MS = 3 * 60e3;
 
 class Launcher extends EventEmitter {
@@ -498,6 +499,33 @@ class Launcher extends EventEmitter {
   }
 
   /** Ignore a process we killed for 120s, but only that process: Windows can hand its pid to a new one. */
+  // When each '--launch-to-tray' copy first showed a window. Copies that already had one when the manager
+  // started count as old, so they are never taken for a launch that happens later.
+  noteTrayWindows(procs) {
+    const first = !this.trayWinAt;
+    if (first) this.trayWinAt = new Map();
+    const alive = new Set();
+    for (const q of procs) {
+      if (!q.tray) continue;
+      alive.add(q.pid);
+      if (q.hwnd && !this.trayWinAt.has(q.pid)) this.trayWinAt.set(q.pid, first ? 0 : Date.now());
+    }
+    for (const pid of this.trayWinAt.keys()) if (!alive.has(pid)) this.trayWinAt.delete(pid);
+  }
+
+  // The tray copy that took over `inst`'s launch, 'wait' while one may still be opening, or null.
+  // Only ever a single, unambiguous match: one recent launch gone missing and one tray copy that opened a window after it.
+  trayHeir(inst, procs) {
+    const free = procs.filter((q) => q.tray && !this.instances.has(q.pid) && !this.isTombstoned(q));
+    if (!free.length) return null;
+    const live = new Set(procs.map((q) => q.pid));
+    const pending = [...this.instances.values()].filter((i) => !live.has(i.pid) && !i.killReason && Date.now() - i.startedAt < TRAY_HANDOFF_MS);
+    const cands = free.filter((q) => q.hwnd && (this.trayWinAt?.get(q.pid) || 0) >= inst.startedAt);
+    if (cands.length === 1 && pending.length === 1) return cands[0];
+    if (cands.length > 1 || pending.length > 1) return null;
+    return free.some((q) => !q.hwnd) ? 'wait' : null;
+  }
+
   isTombstoned(p) {
     const t = this.tombstones.get(p.pid);
     if (!t) return false;
@@ -543,6 +571,7 @@ class Launcher extends EventEmitter {
         this.emptyReads = 0;
       }
       const live = new Map(procs.map((p) => [p.pid, p]));
+      this.noteTrayWindows(procs);
       let changed = false;
       for (const [pid, inst] of this.instances) {
         const p = live.get(pid);
@@ -561,6 +590,23 @@ class Launcher extends EventEmitter {
             changed = true;
             log.info(`pid ${pid} handed off to ${heir.pid} (${this.accounts.get(inst.accountId)?.username || inst.accountId})`);
             continue;
+          }
+          // Roblox can hand a fresh launch to its hidden '--launch-to-tray' copy: the process we started exits
+          // and the game opens in the tray copy. Follow the client there instead of reporting a close.
+          if (!p && !inst.killReason && Date.now() - inst.startedAt < TRAY_HANDOFF_MS) {
+            const h = this.trayHeir(inst, procs);
+            if (h === 'wait') continue;
+            if (h) {
+              this.instances.delete(pid);
+              this.helper.call('unwatch', { pid }).catch(() => {});
+              inst.pid = h.pid;
+              inst.tunedPriority = null;
+              inst.missing = 0;
+              this.instances.set(h.pid, inst);
+              changed = true;
+              log.info(`pid ${pid} handed its game to Roblox's tray copy ${h.pid} (${this.accounts.get(inst.accountId)?.username || inst.accountId})`);
+              continue;
+            }
           }
           // one missed read is not an exit: wait for a second consecutive miss
           inst.missing = (inst.missing || 0) + 1;
@@ -650,7 +696,7 @@ class Launcher extends EventEmitter {
       }
       await this.applyCpuCaps().catch((e) => log.debug('cpu cap: ' + e.message));
       this.metrics.prune(new Set([...this.instances.values()].map(metricsKey)));
-      this.unknown = procs.filter((p) => !this.instances.has(p.pid)).map((p) => ({ pid: p.pid, title: p.title, memMB: p.memMB, hwnd: p.hwnd }));
+      this.unknown = procs.filter((p) => !this.instances.has(p.pid) && !(p.tray && !p.hwnd)).map((p) => ({ pid: p.pid, title: p.title, memMB: p.memMB, hwnd: p.hwnd }));
       // resource tuning: priority (re-applied if the setting changes) + periodic memory trim
       for (const inst of this.instances.values()) this.tuneInstance(inst);
       await this.applyAudio().catch((e) => log.debug('audio: ' + e.message));
@@ -990,7 +1036,14 @@ class Launcher extends EventEmitter {
     }
     // Read the process list before minting the ticket, not between minting and launching: a slow helper
     // call in between would leave the ticket stale by the time the client redeems it.
-    const before = new Set((await this.helper.procs()).map((p) => p.pid));
+    const procsBefore = await this.helper.procs();
+    const before = new Set(procsBefore.map((p) => p.pid));
+    // An idle '--launch-to-tray' copy (left when a client is closed) can take over the next launch.
+    // Close its single-instance handle so the new client starts on its own; the copy itself is left alone.
+    const idleTray = procsBefore.filter((p) => p.tray && !p.hwnd && !this.instances.has(p.pid)).map((p) => p.pid);
+    if (idleTray.length && this.settings.get('multiInstance')) {
+      await this.helper.call('release_singleton', { pids: idleTray, names: SINGLETON_EVENT_NAMES }, 15000).catch((e) => log.debug('tray copy: ' + e.message));
+    }
     const session = this.accounts.session(acc);
     let ticket;
     try { ticket = await api.getAuthTicket(session); } catch (e) {

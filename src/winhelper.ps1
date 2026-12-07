@@ -489,7 +489,8 @@ function Get-RobloxProcs {
         $btid = $null
         if ($cl -match 'browsertrackerid:(\d+)') { $btid = $Matches[1] }
         elseif ($cl -match '(?:^|\s)-b\s+(\d+)') { $btid = $Matches[1] }
-        $info = @{ btid = $btid; start = $st }
+        # Roblox restarts a closed client as a hidden '--launch-to-tray' copy; the next launch can be handed to that copy
+        $info = @{ btid = $btid; start = $st; tray = ($cl -match '--launch-to-tray') }
         $script:ProcInfo[$key] = $info
       }
       $h = [IntPtr]::Zero
@@ -503,7 +504,7 @@ function Get-RobloxProcs {
       $cpu = $null; try { $cpu = [math]::Round($p.TotalProcessorTime.TotalMilliseconds) } catch { }
       $p.Refresh()
       [void]$list.Add(@{
-        pid = $procId; btid = $info.btid; hwnd = [int64]$h; title = $title; hung = $hung; minimized = $minimized
+        pid = $procId; btid = $info.btid; tray = [bool]$info.tray; hwnd = [int64]$h; title = $title; hung = $hung; minimized = $minimized
         memMB = [math]::Round($p.WorkingSet64 / 1MB); privMB = [math]::Round($p.PrivateMemorySize64 / 1MB); start = $info.start
         cpuMs = $cpu; handles = $p.HandleCount
       })

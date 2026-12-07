@@ -137,3 +137,45 @@ test('identity check: a client signed in as another account is closed and keep-a
   assert.equal(list[0].keepAlive.enabled, true, 'the correct account is untouched');
   assert.match(sent[0][2], /alt1.*alt0/s);
 });
+
+test("a launch handed to Roblox's '--launch-to-tray' copy follows the client there, without a close", async () => {
+  const { launcher, setProcs } = setup(2);
+  const exits = [];
+  launcher.on('exit', (i) => exits.push(i.pid));
+  const tray = { ...P(30, null, -60000), tray: true, hwnd: 0 };
+  setProcs([tray]); // an idle tray copy left behind by a client that was closed
+  await launcher.sync();
+  assert.equal(launcher.unknown.length, 0, 'an idle tray copy is not listed as a client');
+  launcher.btids.set('T1', { accountId: 'acc0', at: Date.now() });
+  setProcs([tray, P(31, 'T1')]);
+  await launcher.sync();
+  assert.ok(launcher.instances.has(31));
+  // our process exits; the tray copy is still opening the game (no window yet): wait, do not report a close
+  setProcs([tray]);
+  await launcher.sync(); await launcher.sync(); await launcher.sync();
+  assert.deepEqual(exits, []);
+  assert.ok(launcher.instances.has(31));
+  // the tray copy shows its window: the account's client is now that process
+  setProcs([{ ...tray, hwnd: 300 }]);
+  await launcher.sync();
+  assert.deepEqual(exits, []);
+  assert.ok(launcher.instances.has(30) && !launcher.instances.has(31));
+  assert.equal(launcher.instances.get(30).accountId, 'acc0');
+});
+
+test('a tray copy that already had a window is never taken for a later launch', async () => {
+  const { launcher, setProcs } = setup(1);
+  const exits = [];
+  launcher.on('exit', (i) => exits.push(i.pid));
+  const tray = { ...P(40, null, -60000), tray: true, hwnd: 400 }; // e.g. a game the user opened from the browser
+  setProcs([tray]);
+  await launcher.sync();
+  launcher.btids.set('T2', { accountId: 'acc0', at: Date.now() });
+  setProcs([tray, P(41, 'T2')]);
+  await launcher.sync();
+  launcher.instances.get(41).startedAt = Date.now() - 30000; // past the short just-launched grace
+  setProcs([tray]);
+  await launcher.sync(); await launcher.sync(); await launcher.sync();
+  assert.deepEqual(exits, [41], 'a real close is reported');
+  assert.ok(!launcher.instances.has(40));
+});
