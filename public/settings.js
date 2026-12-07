@@ -188,11 +188,16 @@ function presetsBlock() {
   const pr = S.presets;
   if (!pr || !pr.list) return '';
   const ram = S.pc ? S.pc.ramGB * 1024 * 0.8 : 0;
+  const roomOf = (p) => (ram && p.perClientMB ? Math.max(1, Math.floor(ram / p.perClientMB)) : 0);
+  // recommend the preset that changes the least while still fitting the clients you plan to run
+  const want = Math.max(Number(store.get('planN', 4)) || 4, (S.accounts || []).length);
+  const fits = [...pr.list].reverse().find((p) => roomOf(p) >= want);
+  const recId = ram ? (fits || pr.list[0]).id : (pr.list.find((p) => p.recommended) || {}).id;
   const cards = pr.list.map((p) => {
-    const room = ram && p.perClientMB ? Math.max(1, Math.floor(ram / p.perClientMB)) : 0;
+    const room = roomOf(p);
     const hl = p.highlights || [];
     return `<button type="button" class="pcard ${pr.current === p.id ? 'on' : ''}" data-preset="${esc(p.id)}">
-      <span class="pc-top"><b>${esc(p.name)}</b>${p.recommended ? '<span class="rec">Recommended</span>' : ''}<span class="radio"></span></span>
+      <span class="pc-top"><b>${esc(p.name)}</b>${p.id === recId ? `<span class="rec" title="Fits the ${want} clients you plan for">Recommended</span>` : ''}<span class="radio"></span></span>
       <span class="pc-blurb">${esc(p.blurb)}</span>
       ${room ? `<span class="pc-room">Room for about ${room}</span>` : ''}
       <span class="pc-hl">${hl.slice(0, 3).map((h) => `<span>${esc(h)}</span>`).join('')}${hl.length > 3 ? `<span class="muted">+${hl.length - 3}</span>` : ''}</span>
@@ -527,7 +532,7 @@ form().addEventListener('change', (e) => {
     case 'quiet.on': sfx('switch'); saveSetting({ alerts: { quiet: { ...S2.alerts.quiet, enabled: el.checked } } }); return;
     case 'quiet.start': case 'quiet.end': saveSetting({ alerts: { quiet: { ...S2.alerts.quiet, [id.slice(6)]: el.value } } }); return;
     case 'api.pw': if (el.value) { saveSetting({ api: { password: el.value } }); el.value = ''; } return;
-    case 'plan.n': store.set('planN', Number(el.value) || 4); return;
+    case 'plan.n': { store.set('planN', Number(el.value) || 4); const box = $('#sec-presets .sec-custom'); if (box) { box.innerHTML = presetsBlock(); hydrateIcons(box); } return; }
     case 'look.sound': look.set('sound', el.checked ? 'on' : 'off'); sfx('switch'); return;
     case 'accent.custom': setAccentHex(el.value); return;
     default:

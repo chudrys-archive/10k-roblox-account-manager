@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.0.10:** Servers opens on the game picked on Play. Accounts show the game name. The recommended preset is the one that fits the clients you plan for. Unknown Roblox windows are named.
+
 **v9.0.9:** Type more settings in plain words: "graphics lowest", "msaa off", "mute all", "afk 15", "dark mode", "window 320x240".
 
 **v9.0.8:** Home and Accounts show game names, not place IDs. Play asks before relaunching an account that is already playing. Smoother settings search and server list. Clearer relaunch wording on Home, and a visible Stop button on each card.

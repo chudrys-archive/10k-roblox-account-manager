@@ -236,6 +236,11 @@ function showTab(name) {
   if (name === 'clients' && S && !S.locked) { renderHealth(); renderFleet(); }
   if (name === 'home' && S && !S.locked) renderHome();
   if (name === 'play' && S && !S.locked) renderPlay();
+  if (name === 'servers' && S && !S.locked) { // open on the game picked on Play, so there is nothing to type
+    const box = $('#srv-place'), from = ($('#launch-input') || {}).value || '';
+    let ok = false; try { ok = !!parsePlace(from); } catch { /* not a place */ }
+    if (box && !box.value.trim() && ok) { box.value = from.trim(); run(() => loadServers(false)); }
+  }
   if (name === 'logs') { errCount = 0; renderNav(); renderLogs(); }
   if (name === 'settings') { renderSettings(true); refreshBackups().catch(() => {}); if (asPerf) $('#tab-settings').scrollTop = 0; }
   if (name === 'experiments') { renderExperiments(); const ap = $('#audit-path'); if (ap && !ap.value && S && S.settings.executor) ap.value = S.settings.executor.scriptsPath || ''; }
@@ -628,7 +633,7 @@ function clientCell(a) {
     const pres = wd?.presence;
     const presLoc = pres && pres.userPresenceType === 2 ? pres.lastLocation : '';
     const presWarn = pres && (pres.userPresenceType === 0 || pres.userPresenceType === 1) && lg?.inGame ? ' · Roblox reports not in game – rechecking' : '';
-    const loc = disconnected ? `Disconnected: ${lg.reason}` : (presLoc || (lg?.jobId ? `Server ${lg.jobId.slice(0, 8)}` : placeName(inst.target?.label)) || '') + presWarn;
+    const loc = disconnected ? `Disconnected: ${lg.reason}` : (presLoc || placeName(inst.target?.label) || (lg?.jobId ? `Server ${lg.jobId.slice(0, 8)}` : '') || '') + presWarn;
     const afk = S.antiAfk.per[inst.pid];
     const afkTxt = !disconnected && S.antiAfk.enabled && afk && a.fields?.antiAfk !== 'off' ? ` · AFK nudge ${fmtIn(afk.next)}` : '';
     const badge = inst.hung ? '<span class="badge error" title="Windows reports this client is not responding">Not responding</span>'
@@ -636,7 +641,7 @@ function clientCell(a) {
     const ver = inst.verified === true ? ' <span class="okc small" title="Roblox log confirms this client is signed in as this account">✔ verified</span>'
       : inst.verified === false ? ' <b class="err small">WRONG ACCOUNT</b>' : '';
     return `<div class="client"><span>${badge}${ver} <span class="muted small">${fmtDur(Date.now() - inst.startedAt)} · ${inst.memMB ?? '?'} MB${inst.muted ? ' · muted' : ''}${inst.hung ? ' · <b class="err">not responding</b>' : ''}</span></span>
-      <span class="loc ${disconnected ? 'err' : ''}" title="${esc(loc)}">${esc(loc)}${esc(afkTxt)}</span></div>`;
+      <span class="loc ${disconnected ? 'err' : ''}" title="${esc(loc + (lg?.jobId ? ' · server ' + lg.jobId : ''))}">${esc(loc)}${esc(afkTxt)}</span></div>`;
   }
   const qi = S.launcher.queued.indexOf(a.id);
   if (qi === 0) return '<span class="badge queued">Launching…</span>';
@@ -1045,7 +1050,7 @@ function renderAfk() {
 
 function renderWindows() {
   const u = S.launcher.unknown;
-  $('#untracked').innerHTML = u.length ? `<div class="muted" style="margin-bottom:4px">Not started by the manager:</div>` + u.map((x) => `<div style="display:flex;align-items:center;gap:6px;margin-top:4px">${x.title && x.title !== 'Roblox' ? `<b>${esc(x.title)}</b><span class="muted mono">PID ${x.pid}</span>` : `<span class="mono">PID ${x.pid}</span>`}<span class="muted">${x.memMB} MB</span><span class="spacer"></span><button class="btn sm" data-upid="${x.pid}">Close</button></div>`).join('') : '';
+  $('#untracked').innerHTML = u.length ? `<div class="muted" style="margin-bottom:4px">Not started by the manager:</div>` + u.map((x) => `<div style="display:flex;align-items:center;gap:6px;margin-top:4px"><b>${esc(x.title || (x.hwnd ? 'Roblox' : 'Roblox (no window)'))}</b><span class="muted mono">PID ${x.pid}</span><span class="muted">${x.memMB} MB</span><span class="spacer"></span><button class="btn sm" data-upid="${x.pid}">Close</button></div>`).join('') : '';
 }
 $('#untracked').addEventListener('click', (e) => {
   const b = e.target.closest('[data-upid]'); if (b) run(() => call('/ui/kill', { pids: [Number(b.dataset.upid)] }));
