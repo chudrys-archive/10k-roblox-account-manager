@@ -692,7 +692,7 @@ class Launcher extends EventEmitter {
           const e = effectivePerf(glob, this.accounts.get(i.accountId)?.perf);
           if (!(e.windowWidth > 0 && e.windowHeight > 0)) continue;
           const k = `${e.windowWidth}x${e.windowHeight}`;
-          if (!bySize.has(k)) bySize.set(k, { width: e.windowWidth, height: e.windowHeight, hwnds: [] });
+          if (!bySize.has(k)) bySize.set(k, { width: e.windowWidth, height: e.windowHeight, hwnds: [], borderless: true });
           bySize.get(k).hwnds.push(i.hwnd);
         }
         if (bySize.size) {
@@ -1467,7 +1467,7 @@ class Launcher extends EventEmitter {
       .sort((a, b) => (order.get(a.accountId) ?? 999) - (order.get(b.accountId) ?? 999)).map((i) => i.hwnd);
     const w = Number(this.settings.get('windowWidth')) || 0;
     const h = Number(this.settings.get('windowHeight')) || 0;
-    return this.helper.call('tile', { hwnds, cols: this.settings.get('tileColumns'), ...(w > 0 && h > 0 ? { width: w, height: h } : {}) });
+    return this.helper.call('tile', { hwnds, cols: this.settings.get('tileColumns'), ...(w > 0 && h > 0 ? { width: w, height: h, borderless: true } : {}) });
   }
 
   async windowCmd(pid, cmd) {

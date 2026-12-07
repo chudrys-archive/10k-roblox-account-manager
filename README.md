@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.2.1:** Small clients are borderless with no title bar, so the game fills the whole tile. Real check marks, clearer preset previews.
+
 **v9.2.0:** New Glass look: soft slate background with faint stars, frosted panels with a bright rim, pill buttons, a glass navigation bar, menus and dialogs. Ready-made themes keep their own colours.
 
 **v9.1.1:** Keep-alive is now one setting, **Auto reconnect**: an account that is kicked, disconnected, crashes or is closed comes back into the same game. Turning it on covers the clients already running. Type "auto reconnect on".

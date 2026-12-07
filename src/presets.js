@@ -72,6 +72,13 @@ const LABELS = {
   clientPriority: 'CPU priority', signInGapSec: 'Sign-in gap (s)', launchDelaySec: 'Launch delay (s)', launchTimeoutSec: 'Launch timeout (s)', noPowerThrottle: 'Disable power throttling', customFFlags: 'Custom FFlags',
   trimWhenFreeBelowPct: 'Trim only when free memory is below (%)', cpuCapSpareFront: 'Spare the front window from the CPU cap', closeAllKeepsMain: 'Close all keeps the main account',
   'watchdog.enabled': 'Watchdog', 'watchdog.screenCheckSec': 'Screen check (s)', 'watchdog.frozenMin': 'Frozen picture (min)', 'watchdog.noJoinRestartMin': 'No-join restart (min)', 'watchdog.killHungAfterSec': 'Kill hung after (s)', 'captchaGuard.enabled': 'Captcha guard', trimMemoryMin: 'Memory trim (min)', cpuCapPct: 'CPU cap per background client (%)', minimizedAction: 'Minimized windows',
+  multiInstance: 'Multi-instance', onAlreadyRunning: 'If already running', neverUpdateRoblox: 'Never update Roblox', skipUpdateCheck: 'Skip Roblox update check',
+  renameWindows: 'Name windows after accounts', autoTile: 'Tile windows after launch', dryRun: 'Dry run', graphicsApi: 'Graphics API', workingSetCapMB: 'Throttle on high memory (MB)',
+  'captchaGuard.pauseAll': 'Captcha pauses everyone', 'antiAfk.enabled': 'Anti-AFK', 'antiAfk.includeUntracked': 'Anti-AFK for other windows',
+  'schedule.enabled': 'Run window', 'schedule.closeAtEnd': 'Close at the end of the run window',
+  'executor.enabled': 'Executor watch', 'executor.relaunch': 'Reopen the executor', 'executor.startWithManager': 'Open the executor with the manager',
+  'executor.asAdmin': 'Executor as admin', 'executor.openBeforeClients': 'Open the executor before clients', 'executor.afterLaunch.rerunOnRestart': 'Rerun after-launch on restart',
+  cpuFair: 'Fair CPU share', 'gfx.lighter': 'Lighter rendering',
 };
 
 /** Dotted keys ('watchdog.tickSec') address nested settings. */

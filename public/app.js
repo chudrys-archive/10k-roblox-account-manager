@@ -1799,6 +1799,7 @@ function presetCard() {
 }
 function presetValue(k, v) {
   if (k === 'cpuCapPct') return v ? v + '%' : 'off';
+  if (k === 'workingSetCapMB') return v ? v + ' MB' : 'off';
   if (k === 'minimizedAction') return v === 'park' ? 'move off-screen' : 'leave';
   if (k === 'windowWidth' || k === 'windowHeight' || k === 'fpsCap' || k === 'graphicsLevel') return v ? String(v) : 'default';
   if (k === 'customFFlags') return v ? 'set' : 'none';

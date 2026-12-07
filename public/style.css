@@ -1225,8 +1225,8 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
    Ready-made themes (data-skin) keep their own colours.
    ===================================================================================================== */
 :root:not([data-skin])[data-theme="dark"], :root:not([data-skin]):not([data-theme]) {
-  --bg: #1f2227;
-  --surface: rgba(255, 255, 255, .055); --surface2: rgba(255, 255, 255, .075); --surface3: rgba(255, 255, 255, .12);
+  --bg: #24272d;
+  --surface: rgba(255, 255, 255, .06); --surface2: rgba(255, 255, 255, .075); --surface3: rgba(255, 255, 255, .12);
   --line: rgba(255, 255, 255, .09); --line2: rgba(255, 255, 255, .16);
   --text: #f2f4f7; --text2: #b9bec8; --muted: #858b96;
   --sel: rgba(255, 255, 255, .06);
@@ -1255,7 +1255,7 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
     var(--bg);
 }
 :root:not([data-skin]) body::after {
-  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .55;
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .7;
   background-image:
     radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, .7), transparent 60%),
     radial-gradient(1px 1px at 68% 9%, rgba(255, 255, 255, .55), transparent 60%),
@@ -1268,7 +1268,7 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
   animation: twinkle 7s ease-in-out infinite alternate;
 }
 :root:not([data-skin])[data-theme="light"] body::after { display: none; }
-@keyframes twinkle { from { opacity: .35; } to { opacity: .7; } }
+@keyframes twinkle { from { opacity: .45; } to { opacity: .9; } }
 :root:not([data-skin]) .shell { position: relative; z-index: 1; }
 :root:not([data-skin]) .topbar, :root:not([data-skin]) main { background: transparent; }
 
@@ -1326,3 +1326,10 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
 :root:not([data-skin]) :is(.hcard, .pcard, .pick) { transition: transform var(--t-slow) var(--ease-out), border-color var(--t) var(--ease-out), box-shadow var(--t-slow) var(--ease-out), background-color var(--t) var(--ease-out); }
 :root:not([data-skin]) .hcard:hover { transform: translateY(-2px); }
 :root[data-motion="off"] body::after { animation: none; }
+
+/* ticks: a real check mark instead of a filled square */
+:root:not([data-skin]) .pk-cb, :root:not([data-skin]) .chk i { position: relative; border-radius: 6px; }
+:root:not([data-skin]) .pick.on .pk-cb, :root:not([data-skin]) .chk input:checked + i { background: var(--accent); border-color: var(--accent); box-shadow: none; }
+:root:not([data-skin]) .pick.on .pk-cb::after, :root:not([data-skin]) .chk input:checked + i::after {
+  content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}

@@ -20,6 +20,8 @@ public static class IramWin {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, StringBuilder sb, int n);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int ht, bool repaint);
 [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int ht, uint flags);
+[DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int idx);
+[DllImport("user32.dll", EntryPoint="SetWindowLongPtrW")] public static extern IntPtr SetWindowLongPtr(IntPtr h, int idx, IntPtr v);
 [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
 [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
 [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
@@ -531,6 +533,15 @@ function Get-RobloxProcs {
 # Sizes are physical pixels (per-monitor DPI awareness for this call only). A maximized window is left alone (maximize one to look at it),
 # and nothing is resized while the left mouse button is down, so dragging a window is never fought.
 $SWP_NOSIZE = 0x0001; $SWP_NOMOVE = 0x0002; $SWP_NOZORDER = 0x0004; $SWP_NOACTIVATE = 0x0010; $SWP_NOSENDCHANGING = 0x0400
+# Small clients have no title bar or border, so the game fills the whole tile ("mini full screen").
+function Set-Borderless($h) {
+  $style = [int64][IramWin]::GetWindowLongPtr($h, -16)
+  $strip = 0x00C00000 -bor 0x00040000 -bor 0x00080000 -bor 0x00020000 -bor 0x00010000 # caption, sizing frame, system menu, min/max boxes
+  if (($style -band $strip) -eq 0) { return $false }
+  [void][IramWin]::SetWindowLongPtr($h, -16, [IntPtr]($style -band (-bnot $strip)))
+  [void][IramWin]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 0, 0, (0x0020 -bor $SWP_NOMOVE -bor $SWP_NOSIZE -bor $SWP_NOZORDER -bor $SWP_NOACTIVATE)) # SWP_FRAMECHANGED
+  return $true
+}
 function Invoke-Resize($a) {
   $w = [int]$a.width; $hh = [int]$a.height
   if ($w -lt 1 -or $hh -lt 1) { return 0 }
@@ -542,6 +553,7 @@ function Invoke-Resize($a) {
       $h = [IntPtr][int64]$x
       if ($h -eq [IntPtr]::Zero) { continue }
       if (-not [IramWin]::IsWindow($h) -or [IramWin]::IsIconic($h) -or [IramWin]::IsZoomed($h)) { continue }
+      if ($a.borderless) { [void](Set-Borderless $h) }
       $rc = New-Object IramWin+RECT
       if (-not [IramWin]::GetWindowRect($h, [ref]$rc)) { continue }
       if (($rc.R - $rc.L) -eq $w -and ($rc.B - $rc.T) -eq $hh) { continue }
@@ -569,6 +581,7 @@ function Invoke-TileSmall($a) {
   for ($i = 0; $i -lt $n; $i++) {
     $col = $i % $cols; $row = [math]::Floor($i / $cols)
     [void][IramWin]::ShowWindow($hwnds[$i], 9)
+    if ($a.borderless) { [void](Set-Borderless $hwnds[$i]) }
     [void][IramWin]::SetWindowPos($hwnds[$i], [IntPtr]::Zero, $wa.X + $col * $stepX, $wa.Y + $row * $stepY, $w, $hh, ($SWP_NOZORDER -bor $SWP_NOACTIVATE -bor $SWP_NOSENDCHANGING))
   }
   return $n
