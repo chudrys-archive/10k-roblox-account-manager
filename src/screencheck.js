@@ -172,7 +172,7 @@ class ScreenCheck {
         const ls = t.inst.logState;
         const logless = t.inst.logMissing || !ls;
         t.inst.serverConnected = live.has(t.inst.pid); // lets the UI say "in game" without a log
-        const judged = logless || (ls.joinedAt && !ls.disconnectedAt);
+        const judged = logless || (ls.joinedAt && !ls.disconnectedAt); // with a log: only decides which windows get looked at
         const n = t.inst.serverConnected || !judged ? 0 : (this.offline.get(t.inst.pid) || 0) + 1;
         this.offline.set(t.inst.pid, n);
         if (n) offline.push(t);
@@ -214,6 +214,11 @@ class ScreenCheck {
       }
       for (const t of offline) {
         if (handled.has(t.inst.pid) || (this.offline.get(t.inst.pid) || 0) < OFFLINE_HITS_NEEDED) continue;
+        // A client whose log is read is never restarted on the network check alone: Roblox's newer transport (seen on
+        // lobby servers) talks to the server from an unconnected socket, so netstat shows no connection for a client
+        // that is in game. For those clients a missing connection only makes the window get looked at (above), and a
+        // disconnect or error dialog on it is what brings the account back.
+        if (!(t.inst.logMissing || !t.inst.logState)) continue;
         this.offline.delete(t.inst.pid);
         const detail = `no connection to a game server for ${OFFLINE_HITS_NEEDED} min`;
         issues.push({ pid: t.inst.pid, kind: 'offline', detail });

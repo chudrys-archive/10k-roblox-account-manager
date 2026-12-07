@@ -117,6 +117,14 @@ const fmtIn = (ts) => {
   if (s <= 0) return 'now';
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 };
+// "7:16 AM" today, "Yesterday 7:16 AM", otherwise "Dec 5, 7:16 AM"
+const runWhen = (ts) => {
+  const d = new Date(ts); const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const day = new Date(); day.setHours(0, 0, 0, 0);
+  if (d >= day) return t;
+  if (d >= day - 864e5) return 'Yesterday ' + t;
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + t;
+};
 const fmtNum = (n) => (n == null ? '—' : Number(n).toLocaleString());
 
 // ============================================================ dialogs & menus
@@ -2283,7 +2291,7 @@ async function renderRuns() {
     const nm = (id) => { const a = accById(id); return a ? nameOf(a) : String(id); };
     const dur = (ms) => (ms >= 3600e3 ? (ms / 3600e3).toFixed(1) + ' h' : Math.max(1, Math.round(ms / 60e3)) + ' min');
     const kind = { closed: 'closed on purpose', disconnected: 'dropped', exited: 'exited unexpectedly' };
-    $('#runs-body').innerHTML = r.runs.length ? r.runs.map((x) => '<tr><td>' + esc(x.username || nm(x.accountId)) + '</td><td>' + new Date(x.endedAt).toLocaleString() + '</td><td>' + dur(x.uptimeMs) + '</td><td>' + (x.peakPrivMB ? (x.peakPrivMB / 1024).toFixed(2) + ' GB' : '') + '</td><td class="' + (x.kind === 'closed' ? '' : 'err') + '">' + esc(kind[x.kind] || x.kind) + (x.kind === 'closed' ? '' : ': ' + esc(x.reason)) + '</td></tr>').join('') : '<tr><td colspan="5" class="muted">No finished runs recorded yet.</td></tr>';
+    $('#runs-body').innerHTML = r.runs.length ? r.runs.map((x) => '<tr><td>' + esc(x.username || nm(x.accountId)) + '</td><td class="num">' + runWhen(x.endedAt) + '</td><td class="num">' + dur(x.uptimeMs) + '</td><td class="num">' + (x.peakPrivMB ? (x.peakPrivMB / 1024).toFixed(2) + ' GB' : '') + '</td><td class="run-end"><i class="dot ' + (x.kind === 'closed' ? '' : x.kind === 'disconnected' ? 'warn' : 'err') + '"></i>' + esc(kind[x.kind] || x.kind) + (x.kind === 'closed' ? '' : '<span class="muted">: ' + esc(x.reason) + '</span>') + '</td></tr>').join('') : '<tr><td colspan="5" class="muted">No finished runs recorded yet.</td></tr>';
   } catch { /* shown on next refresh */ }
 }
 setInterval(() => { if (S && !S.locked && $('#tab-clients').classList.contains('active')) renderRuns(); }, 5000);

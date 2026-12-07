@@ -43,14 +43,18 @@ function build(netText) {
 const OFF = '  UDP    127.0.0.1:1    *:*    100';
 const ON = '  UDP    0.0.0.0:5    128.116.1.1:55000    100';
 
-test('a client in a server whose dialog shows any error code is reconnected after 3 minutes without a connection', async () => {
+test('a client with a log and no connection is looked at, and reconnected only when its window shows an error dialog', async () => {
   const t0 = Date.now();
-  const { sc, launcher } = build(OFF);
+  const quiet = build(OFF);
+  for (let i = 0; i < 5; i++) await quiet.sc.runOnce(t0 + i * 60e3);
+  assert.equal(quiet.launcher.kills.length, 0, 'in game on a server Roblox reaches without a connected socket: left alone');
+  const { sc, launcher, shots } = build(OFF);
+  const dlg = [{ pid: 100, ok: true, fp: '00'.repeat(144), text: 'Disconnected (Error Code: 2)' }];
+  shots.push(dlg, dlg);
   await sc.runOnce(t0);
-  await sc.runOnce(t0 + 60e3);
   assert.equal(launcher.kills.length, 0);
-  const issues = await sc.runOnce(t0 + 120e3);
-  assert.equal(issues[0].kind, 'offline');
+  const issues = await sc.runOnce(t0 + 60e3);
+  assert.equal(issues[0].kind, 'dialog');
   assert.equal(launcher.kills.length, 1);
 });
 
