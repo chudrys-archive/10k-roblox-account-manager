@@ -631,7 +631,8 @@ function clientCell(a) {
     const loc = disconnected ? `Disconnected: ${lg.reason}` : (presLoc || (lg?.jobId ? `Server ${lg.jobId.slice(0, 8)}` : inst.target?.label) || '') + presWarn;
     const afk = S.antiAfk.per[inst.pid];
     const afkTxt = !disconnected && S.antiAfk.enabled && afk && a.fields?.antiAfk !== 'off' ? ` · AFK nudge ${fmtIn(afk.next)}` : '';
-    const badge = disconnected ? '<span class="badge error">Disconnected</span>' : lg && !lg.inGame ? '<span class="badge waiting">Joining…</span>' : '<span class="badge running">In game</span>';
+    const badge = inst.hung ? '<span class="badge error" title="Windows reports this client is not responding">Not responding</span>'
+      : disconnected ? '<span class="badge error">Disconnected</span>' : lg && !lg.inGame ? '<span class="badge waiting">Joining…</span>' : '<span class="badge running">In game</span>';
     const ver = inst.verified === true ? ' <span class="okc small" title="Roblox log confirms this client is signed in as this account">✔ verified</span>'
       : inst.verified === false ? ' <b class="err small">WRONG ACCOUNT</b>' : '';
     return `<div class="client"><span>${badge}${ver} <span class="muted small">${fmtDur(Date.now() - inst.startedAt)} · ${inst.memMB ?? '?'} MB${inst.muted ? ' · muted' : ''}${inst.hung ? ' · <b class="err">not responding</b>' : ''}</span></span>
@@ -1338,6 +1339,7 @@ async function loadServers(more) {
   const tb = $('#srv-table tbody');
   if (more) tb.insertAdjacentHTML('beforeend', rows); else tb.innerHTML = rows || '<tr><td colspan="5"><div class="empty">No servers found.</div></td></tr>';
   $('#btn-srv-more').disabled = !srvCursor;
+  $('#srv-more-row').hidden = !srvCursor;
 }
 bind($('#btn-srv-load'), () => loadServers(false));
 bind($('#btn-srv-more'), () => loadServers(true));
