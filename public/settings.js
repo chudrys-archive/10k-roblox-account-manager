@@ -95,8 +95,8 @@ function rowsSchema() {
         { id: 'mainout', t: 'Keep MAIN out of select-all', d: 'Select all on Play leaves your Main account out.', goals: ['safe'], c: 'toggle', k: 'mainOutOfSelectAll' },
       ] },
       { id: 'recovery', title: 'Recovery', rows: [
-        { id: 'rejoin', t: 'Auto-rejoin', d: 'Relaunch a client Roblox disconnects (kicked, server shut down, connection lost) into the same target.', goals: ['ingame'], c: 'toggle', k: 'watchdog.rejoin' },
-        { id: 'crash', t: 'Auto-restart after a crash', d: 'Relaunches a client that crashes or hangs.', more: 'A client you close yourself stays closed.', goals: ['ingame'], c: 'toggle', k: 'watchdog.restartOnCrash' },
+        { id: 'rejoin', t: 'Rejoin after a disconnect', al: 'autorejoin auto rejoin', d: 'Off by default. Restarts a client that Roblox disconnected (kicked, server shut down) into the same game.', goals: ['ingame'], c: 'toggle', k: 'watchdog.rejoin' },
+        { id: 'crash', t: 'Relaunch when a client closes', al: 'keepalive keep alive relaunch crash', d: 'Keep-alive accounts come back into the same game when their client crashes or its window is closed.', more: 'Press Stop in the manager to close a client for good. A running client is never restarted because Roblox says it is not in a game.', goals: ['ingame'], c: 'toggle', k: 'watchdog.restartOnCrash' },
         { id: 'giveup', t: 'Give up after', d: 'Stops rejoining an account that keeps dropping, so Roblox does not ask it to verify.', goals: ['ingame', 'safe'], c: 'custom',
           html: () => `${ctl.num('giveup.n', st.watchdog.breakerDisconnects, '', { min: 0, max: 50, w: 58 })}<span class="mid">tries in</span>${ctl.num('giveup.m', st.watchdog.breakerWindowMin, 'min', { min: 5, max: 1440, w: 64 })}` },
         { id: 'afk', t: 'Anti-AFK', d: 'Keeps idle clients from being kicked after 20 minutes.', more: 'Waits until you pause your own typing, then sends the input below to each client in turn.', goals: ['ingame'], c: 'toggle', k: 'antiAfk.enabled',

@@ -135,3 +135,18 @@ test('job target falls back to public after repeated misses', () => {
   s.jobMisses = 2;
   assert.equal(wd.pickTarget(acc, s, DEFAULTS.watchdog).type, 'game');
 });
+
+test('a client that closes is relaunched only while "Relaunch when a client closes" is on', async () => {
+  for (const on of [true, false]) {
+    const { wd, launcher, acc } = setup();
+    acc.keepAlive.enabled = true;
+    wd.accounts.save = () => {};
+    const before = DEFAULTS.watchdog.restartOnCrash;
+    DEFAULTS.watchdog.restartOnCrash = on;
+    wd.start(); wd.stop();
+    launcher.emit('exit', { pid: 9, accountId: 'a1', exitCode: 0, startedAt: Date.now() - 60e3 }); // window closed by hand
+    if (on) { assert.strictEqual(acc.keepAlive.enabled, true); assert.ok(wd.st('a1').nextAttemptAt > 0); }
+    else { assert.strictEqual(acc.keepAlive.enabled, false); }
+    DEFAULTS.watchdog.restartOnCrash = before;
+  }
+});

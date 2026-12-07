@@ -185,10 +185,10 @@ class Watchdog extends EventEmitter {
       if (!acc || !acc.keepAlive.enabled) return;
       const s = this.st(inst.accountId);
       const w = this.settings.get('watchdog');
-      // Auto-restart after a crash is its own switch: with it off, a crashed client stays closed.
-      if (!inst.killReason && !byHand && !w.restartOnCrash) {
+      // "Relaunch when a client closes" is its own switch: with it off, a client that closes (crash or closed window) stays closed.
+      if (!inst.killReason && !w.restartOnCrash) {
         acc.keepAlive.enabled = false; this.accounts.save();
-        this.setStatus(s, 'off', 'client crashed; Auto-restart is off');
+        this.setStatus(s, 'off', `client ${byHand ? 'closed' : 'crashed'}; relaunching is off`);
         return;
       }
       if (!s.nextAttemptAt || s.nextAttemptAt < Date.now()) s.nextAttemptAt = Date.now() + rejoinDelay(s, w) + extraMs;
