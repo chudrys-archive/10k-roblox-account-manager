@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.0.12:** Type "watch sign-ins 6h". A value that is not a choice lists the choices.
+
 **v9.0.11:** Type "corners round", "motion reduced", "density compact", "clean logs on" or "updates off". Favorites are never saved twice. Target and Use as launch target go to Play.
 
 **v9.0.10:** Servers opens on the game picked on Play. Accounts show the game name. The recommended preset is the one that fits the clients you plan for. Unknown Roblox windows are named.
