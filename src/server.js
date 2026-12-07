@@ -716,6 +716,8 @@ class Server {
     this.route('POST', '/ui/keepalive', async ({ body }) => {
       const list = ids(body);
       if (body.enabled && isLocked()) throw new HttpError(403, KEEPALIVE_LOCK_MESSAGE);
+      // Turning keep-alive on for an account must do something: if relaunching is switched off everywhere, switch it on.
+      if (body.enabled && !c.settings.get('watchdog').enabled) c.settings.update({ watchdog: { restartOnCrash: true } });
       if (body.enabled) {
         if (!body.target && !String(body.input || '').trim()) {
           // no target typed: keep each account alive where it currently is / last was
