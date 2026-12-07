@@ -312,6 +312,8 @@ public static class IramJob {
   [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateJobObjectW(IntPtr attrs, string name);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenJobObjectW(uint access, bool inherit, string name);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref CpuRate info, int size);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
   [StructLayout(LayoutKind.Sequential)] struct CpuRate { public uint ControlFlags; public uint Rate; }
@@ -321,13 +323,23 @@ public static class IramJob {
     lock (jobs) {
       IntPtr job;
       if (!jobs.TryGetValue(pid, out job)) {
-        if (pct <= 0) return true; // never capped, nothing to lift
-        IntPtr proc = OpenProcess(0x0100 | 0x0001, false, pid); // PROCESS_SET_QUOTA | PROCESS_TERMINATE
-        if (proc == IntPtr.Zero) return false;
+        // The job is named after the client, so a manager started later finds the same job again and can change or lift the cap.
+        // (A second, nested capped job froze clients: their threads were never scheduled again until the cap was lifted.)
+        IntPtr proc = OpenProcess(0x0100 | 0x0001 | 0x1000, false, pid); // SET_QUOTA | TERMINATE | QUERY_LIMITED_INFORMATION
+        if (proc == IntPtr.Zero) return pct <= 0;
         try {
-          job = CreateJobObjectW(IntPtr.Zero, null);
-          if (job == IntPtr.Zero) return false;
-          if (!AssignProcessToJobObject(job, proc)) { CloseHandle(job); return false; }
+          string name = "Local\\IRAM_cpucap_" + pid;
+          job = OpenJobObjectW(0x1F001F, false, name); // JOB_OBJECT_ALL_ACCESS
+          if (job != IntPtr.Zero) {
+            bool inJob;
+            if (!IsProcessInJob(proc, job, out inJob) || !inJob) { CloseHandle(job); job = IntPtr.Zero; }
+          }
+          if (job == IntPtr.Zero) {
+            if (pct <= 0) return true; // never capped, nothing to lift
+            job = CreateJobObjectW(IntPtr.Zero, name);
+            if (job == IntPtr.Zero) return false;
+            if (!AssignProcessToJobObject(job, proc)) { CloseHandle(job); return false; }
+          }
         } finally { CloseHandle(proc); }
         jobs[pid] = job;
       }

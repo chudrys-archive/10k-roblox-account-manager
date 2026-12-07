@@ -179,3 +179,14 @@ test('a tray copy that already had a window is never taken for a later launch', 
   assert.deepEqual(exits, [41], 'a real close is reported');
   assert.ok(!launcher.instances.has(40));
 });
+
+test('a cap left by an earlier run of the manager is lifted once when no cap is wanted', async () => {
+  const { launcher } = setup(1);
+  const calls = [];
+  launcher.helper.call = async (cmd, a) => { if (cmd === 'cpucap') { calls.push(a.items); return a.items.map(() => true); } return 0; };
+  launcher.instances.set(50, { pid: 50, accountId: 'acc0', startedAt: Date.now() - 600000 });
+  await launcher.applyCpuCaps();
+  assert.deepEqual(calls, [[{ pid: 50, pct: 0 }]], 'checked once with no cap');
+  await launcher.applyCpuCaps();
+  assert.equal(calls.length, 1, 'not again');
+});

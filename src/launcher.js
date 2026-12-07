@@ -470,7 +470,9 @@ class Launcher extends EventEmitter {
     let cap = Number(this.settings.get('cpuCapPct')) || 0;
     // Fair CPU cap: the clients share 90% of the PC, so each one's cap shrinks as more run (never above the cap set, never under 2%)
     if (this.settings.get('cpuFair') && insts.length) cap = Math.max(2, Math.min(cap || 90, Math.floor(90 / insts.length)));
-    if (!cap && !insts.some((i) => i.capApplied)) return;
+    // a client capped by an earlier run of the manager keeps that cap: check each client once, so it is lifted when no cap is wanted
+    const unchecked = insts.filter((i) => !i.capChecked);
+    if (!cap && !insts.some((i) => i.capApplied) && !unchecked.length) return;
     let front = 0;
     if (cap && this.settings.get('cpuCapSpareFront') !== false) {
       try { front = Number((await this.helper.call('foreground')).pid) || 0; } catch { front = 0; }
@@ -479,7 +481,8 @@ class Launcher extends EventEmitter {
     const changes = [];
     for (const i of insts) {
       const want = cap && !i.capFailed && i.pid !== front && now - i.startedAt > CPU_CAP_SPARE_LOADING_MS ? cap : 0;
-      if ((i.capApplied || 0) !== want) changes.push({ inst: i, want });
+      if ((i.capApplied || 0) !== want || !i.capChecked) changes.push({ inst: i, want });
+      i.capChecked = true;
     }
     if (!changes.length) return;
     const res = await this.helper.call('cpucap', { items: changes.map((c) => ({ pid: c.inst.pid, pct: c.want })) });
@@ -498,7 +501,6 @@ class Launcher extends EventEmitter {
     } catch { return null; }
   }
 
-  /** Ignore a process we killed for 120s, but only that process: Windows can hand its pid to a new one. */
   // When each '--launch-to-tray' copy first showed a window. Copies that already had one when the manager
   // started count as old, so they are never taken for a launch that happens later.
   noteTrayWindows(procs) {
@@ -526,6 +528,7 @@ class Launcher extends EventEmitter {
     return free.some((q) => !q.hwnd) ? 'wait' : null;
   }
 
+  /** Ignore a process we killed for 120s, but only that process: Windows can hand its pid to a new one. */
   isTombstoned(p) {
     const t = this.tombstones.get(p.pid);
     if (!t) return false;
