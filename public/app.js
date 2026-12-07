@@ -230,6 +230,7 @@ function launchInput() { return { input: $('#launch-input').value.trim(), jobId:
 function showTab(name) {
   const asPerf = name === 'performance';
   if (asPerf) { name = 'settings'; settingsSec = 'Performance'; }
+  else if (name === 'settings' && settingsSec === 'Performance') settingsSec = 'Launching'; // Performance has its own nav button
   $$('.nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === (asPerf ? 'performance' : name)));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + name));
   store.set('tab.v2', asPerf ? 'settings' : name);
@@ -244,7 +245,7 @@ function showTab(name) {
     if (want && want !== srvPlaceId) run(() => loadServers(false)); // nothing shown yet for this game
   }
   if (name === 'logs') { errCount = 0; renderNav(); renderLogs(); }
-  if (name === 'settings') { renderSettings(true); refreshBackups().catch(() => {}); if (asPerf) $('#tab-settings').scrollTop = 0; }
+  if (name === 'settings') { renderSettings(true); refreshBackups().catch(() => {}); $('#tab-settings').scrollTop = 0; }
   if (name === 'experiments') { renderExperiments(); const ap = $('#audit-path'); if (ap && !ap.value && S && S.settings.executor) ap.value = S.settings.executor.scriptsPath || ''; }
   placeNavInd();
 }
@@ -1333,7 +1334,10 @@ function parsePlace(v) {
 async function loadServers(more) {
   const placeId = more ? srvPlaceId : parsePlace($('#srv-place').value);
   srvPlaceId = placeId;
-  const r = await call('/ui/servers', { placeId, cursor: more ? srvCursor : '', sortOrder: $('#srv-sort').value, excludeFull: $('#srv-hide-full').checked });
+  if (!more) $('#srv-table tbody').innerHTML = '<tr><td colspan="5" class="empty"><span class="spin-dot"></span>Loading servers\u2026</td></tr>';
+  let r;
+  try { r = await call('/ui/servers', { placeId, cursor: more ? srvCursor : '', sortOrder: $('#srv-sort').value, excludeFull: $('#srv-hide-full').checked }); }
+  catch (e) { if (!more) srvPlaceId = null; if (!more) $('#srv-table tbody').innerHTML = `<tr><td colspan="5" class="empty">${esc(e.message || 'Could not load servers')}</td></tr>`; throw e; }
   srvCursor = r.next;
   if (r.info) {
     const same = (v) => { try { return parsePlace(String(v || '')) === placeId; } catch { return false; } };
