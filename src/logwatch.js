@@ -1,10 +1,10 @@
 'use strict';
-const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
 const { logger } = require('./util');
 const { parseGraphicsApi } = require('./fflags');
 const { parseLogVersion } = require('./runlog');
+const { FileIO } = require('./fileio');
 
 const log = logger('logwatch');
 const LOG_DIR = path.join(process.env.LOCALAPPDATA || '', 'Roblox', 'logs');
@@ -48,6 +48,10 @@ class LogWatcher extends EventEmitter {
     this.files = new Map();   // pid -> {file, offset, rest}
     this.headCache = new Map(); // full path -> first 96KB of a recent log (only kept while non-empty)
     this.side = new Map();    // full path -> {btid, file, offset, rest}: the second log of a launch (starter + client)
+    // All file reads go through a worker: a Roblox client frozen in the kernel can make opening its log hang for good,
+    // and a sync open here once froze the whole manager with it.
+    this.io = new FileIO();
+    this.ticking = false;
     this.on('authfail', (inst) => {
       if (this.launcher && typeof this.launcher.retryAuth === 'function') {
         this.launcher.retryAuth(inst).catch((e) => log.error('sign-in retry: ' + e.message));
@@ -56,34 +60,40 @@ class LogWatcher extends EventEmitter {
   }
 
   start() {
-    this.timer = setInterval(() => { try { this.tick(); } catch (e) { log.debug(e.message); } }, 2000);
+    this.timer = setInterval(() => {
+      if (this.ticking) return; // one pass at a time; a stuck file is given up by the reader, so a pass always ends
+      this.ticking = true;
+      this.tick().catch((e) => log.debug(e.message)).finally(() => { this.ticking = false; });
+    }, 2000);
     this.launcher.on('exit', (inst) => { const f = this.files.get(inst.pid); if (f) this.files.delete(inst.pid); });
   }
 
-  tick() {
+  async tick() {
     const insts = [...this.launcher.instances.values()];
     const unmatched = insts.filter((i) => !this.files.has(i.pid) && i.btid && !i.logMissing);
-    if (unmatched.length) this.match(unmatched);
-    for (const inst of insts) {
-      const f = this.files.get(inst.pid);
-      if (f) this.read(inst, f);
-    }
+    if (unmatched.length) await this.match(unmatched);
+    await Promise.all(insts.map((inst) => { const f = this.files.get(inst.pid); return f ? this.read(inst, f) : null; }));
     for (const [full, sf] of this.side) {
       const inst = insts.find((i) => i.btid === sf.btid);
       if (!inst) { this.side.delete(full); continue; }
-      this.readSide(inst, sf);
+      await this.readSide(inst, sf);
     }
   }
 
-  match(insts) {
-    let names;
-    try { names = fs.readdirSync(this.dir); } catch { return; }
+  stop() {
+    clearInterval(this.timer);
+    this.io.stop();
+  }
+
+  async match(insts) {
+    const names = await this.io.list(this.dir, '_Player_[0-9A-F]+_last\\.log$');
+    if (!names) return;
     const cands = [];
     for (const n of names) {
-      if (!/_Player_[0-9A-F]+_last\.log$/i.test(n) || /Crash/i.test(n)) continue;
-      const full = path.join(this.dir, n);
+      if (/Crash/i.test(n.name)) continue;
+      const full = path.join(this.dir, n.name);
       if (this.claimed.has(full)) continue;
-      try { const st = fs.statSync(full); cands.push({ full, mtime: st.mtimeMs, birth: st.birthtimeMs }); } catch {}
+      cands.push({ full, mtime: n.mtime });
     }
     for (const k of [...this.headCache.keys()]) if (!cands.some((c) => c.full === k)) this.headCache.delete(k);
     for (const inst of insts) {
@@ -92,13 +102,11 @@ class LogWatcher extends EventEmitter {
         if (this.claimed.has(c.full) || c.mtime < since) continue;
         // the header is written once at launch: read each recent log's head once, not every 2s tick
         let head = this.headCache.get(c.full) || '';
-        if (!head) try {
-          const fd = fs.openSync(c.full, 'r');
-          const buf = Buffer.alloc(96 * 1024);
-          const n = fs.readSync(fd, buf, 0, buf.length, 0);
-          fs.closeSync(fd);
-          head = buf.toString('utf8', 0, n);
-        } catch { continue; }
+        if (!head) {
+          const r = await this.io.read(c.full, 0, 96 * 1024);
+          if (!r) continue;
+          head = r.data.toString('utf8');
+        }
         // cache only once the header is surely flushed; a partial first read must not hide the tracker id forever
         if (head.length >= 4096 || head.includes('suggestedBrowserTrackerId=')) this.headCache.set(c.full, head);
         if (!head.includes(`suggestedBrowserTrackerId=${inst.btid}`)) continue;
@@ -119,19 +127,19 @@ class LogWatcher extends EventEmitter {
     }
   }
 
-  read(inst, f) {
-    let size;
-    try { size = fs.statSync(f.file).size; } catch { return; }
-    if (size < f.offset) { f.offset = 0; f.rest = ''; }
-    if (size === f.offset) return;
-    const len = Math.min(size - f.offset, 4 * 1024 * 1024);
-    const buf = Buffer.alloc(len);
-    try {
-      const fd = fs.openSync(f.file, 'r');
-      fs.readSync(fd, buf, 0, len, f.offset);
-      fs.closeSync(fd);
-    } catch { return; }
-    f.offset += len;
+  /** The new bytes of a watched log since `f.offset` (from the start again if the file got shorter), or null. */
+  async readNew(f) {
+    const r = await this.io.read(f.file, f.offset);
+    if (!r) return null;
+    if (r.start < f.offset) { f.offset = 0; f.rest = ''; }
+    if (!r.data.length) return null;
+    f.offset = r.start + r.data.length;
+    return r.data;
+  }
+
+  async read(inst, f) {
+    const buf = await this.readNew(f);
+    if (!buf) return;
     const text = f.rest + buf.toString('utf8');
     const lines = text.split('\n');
     f.rest = lines.pop();
@@ -219,19 +227,9 @@ class LogWatcher extends EventEmitter {
     }
   }
 
-  readSide(inst, sf) {
-    let size;
-    try { size = fs.statSync(sf.file).size; } catch { return; }
-    if (size < sf.offset) { sf.offset = 0; sf.rest = ''; }
-    if (size === sf.offset) return;
-    const len = Math.min(size - sf.offset, 4 * 1024 * 1024);
-    const buf = Buffer.alloc(len);
-    try {
-      const fd = fs.openSync(sf.file, 'r');
-      fs.readSync(fd, buf, 0, len, sf.offset);
-      fs.closeSync(fd);
-    } catch { return; }
-    sf.offset += len;
+  async readSide(inst, sf) {
+    const buf = await this.readNew(sf);
+    if (!buf) return;
     const lines = (sf.rest + buf.toString('utf8')).split('\n');
     sf.rest = lines.pop();
     for (const line of lines) {
@@ -239,7 +237,6 @@ class LogWatcher extends EventEmitter {
     }
   }
 
-  stop() { clearInterval(this.timer); }
 }
 
 module.exports = { LogWatcher, REASONS, SAME_ACCOUNT, LOG_DIR, VERIFY_RE, NOT_A_VERIFICATION_RE, isJoinChallenge };

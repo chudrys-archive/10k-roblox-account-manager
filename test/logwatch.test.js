@@ -19,7 +19,7 @@ const L = {
 const JOB1 = '11111111-2222-3333-4444-555555555555';
 const JOB2 = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
-test('matches logs by launch tag only, and tracks join / disconnect / teleport', () => {
+test('matches logs by launch tag only, and tracks join / disconnect / teleport', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rbxlogs-'));
   const launcher = new EventEmitter();
   const a = { pid: 1, btid: '1000000000000111', startedAt: Date.now() };
@@ -37,7 +37,7 @@ test('matches logs by launch tag only, and tracks join / disconnect / teleport',
   const events = [];
   lw.on('join', (i, s) => events.push(['join', i.pid, s.jobId]));
   lw.on('disconnect', (i, s) => events.push(['disc', i.pid, s.code]));
-  lw.tick();
+  await lw.tick();
   assert.equal(lw.files.get(1).file, fa);
   assert.equal(lw.files.get(2).file, fb);
   assert.equal(a.logState.inGame, true);
@@ -45,7 +45,7 @@ test('matches logs by launch tag only, and tracks join / disconnect / teleport',
 
   // kicked: disconnect with no rejoin
   fs.appendFileSync(fa, L.disc(267));
-  lw.tick();
+  await lw.tick();
   assert.equal(a.logState.inGame, false);
   assert.equal(a.logState.code, 267);
   assert.match(a.logState.reason, /kicked/);
@@ -53,17 +53,40 @@ test('matches logs by launch tag only, and tracks join / disconnect / teleport',
 
   // teleport on b: disconnect then immediate join -> back in game, disconnect cleared
   fs.appendFileSync(fb, L.disc(285) + L.join(JOB2, 189707));
-  lw.tick();
+  await lw.tick();
   assert.equal(b.logState.inGame, true);
   assert.equal(b.logState.jobId, JOB2);
   assert.equal(b.logState.disconnectedAt, 0);
 
   // partial line written in two chunks is handled
   fs.appendFileSync(fa, `${ts()},1,1,6 [FLog::Output] ! Joining ga`);
-  lw.tick();
+  await lw.tick();
   assert.equal(a.logState.inGame, false);
   fs.appendFileSync(fa, `me '${JOB2}' place 1\n`);
-  lw.tick();
+  await lw.tick();
   assert.equal(a.logState.inGame, true);
   assert.deepEqual(events.map((e) => e[0]), ['join', 'join', 'disc', 'disc', 'join', 'join']);
+});
+
+test('a file read that never answers is given up and the next reads still work (the manager must not freeze)', async () => {
+  const { FileIO } = require('../src/fileio');
+  const { EventEmitter: EE } = require('events');
+  let hang = true;
+  const made = [];
+  const createWorker = () => {
+    const w = new EE();
+    w.postMessage = (m) => { if (hang) return; setImmediate(() => w.emit('message', { id: m.id, ok: true, size: 3, start: 0, data: Buffer.from('abc') })); };
+    w.terminate = async () => {};
+    made.push(w);
+    return w;
+  };
+  const io = new FileIO({ timeoutMs: 50, retryStuckMs: 60000, createWorker });
+  const t0 = Date.now();
+  assert.equal(await io.read('C:\\frozen.log'), null, 'gives up');
+  assert.ok(Date.now() - t0 < 1000);
+  hang = false;
+  assert.equal(await io.read('C:\\frozen.log'), null, 'the stuck file is set aside for a while');
+  const r = await io.read('C:\\other.log');
+  assert.equal(r.data.toString(), 'abc', 'other files still read');
+  assert.equal(made.length, 2, 'a fresh worker took over');
 });
