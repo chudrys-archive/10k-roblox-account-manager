@@ -231,7 +231,6 @@ let settingsSec = ''; // declared before showTab: the first showTab call runs wh
 function showTab(name) {
   const asPerf = name === 'performance';
   if (asPerf) { name = 'settings'; settingsSec = 'Performance'; }
-  else if (name === 'settings' && settingsSec === 'Performance') settingsSec = 'Launching'; // Performance has its own nav button
   $$('.nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === (asPerf ? 'performance' : name)));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + name));
   store.set('tab.v2', asPerf ? 'settings' : name);
@@ -246,7 +245,10 @@ function showTab(name) {
     if (want && want !== srvPlaceId) run(() => loadServers(false)); // nothing shown yet for this game
   }
   if (name === 'logs') { errCount = 0; renderNav(); renderLogs(); }
-  if (name === 'settings') { renderSettings(true); refreshBackups().catch(() => {}); $('#tab-settings').scrollTop = 0; }
+  if (name === 'settings') { renderSettings(true); refreshBackups().catch(() => {});
+    // one scrolling page: Performance starts at the top, Settings at Launching (the first area after Performance)
+    const tab = $('#tab-settings'), la = $('#area-launching');
+    tab.scrollTop = asPerf || !la ? 0 : Math.max(0, la.getBoundingClientRect().top - tab.getBoundingClientRect().top + tab.scrollTop - 8); }
   if (name === 'experiments') { renderExperiments(); const ap = $('#audit-path'); if (ap && !ap.value && S && S.settings.executor) ap.value = S.settings.executor.scriptsPath || ''; }
   placeNavInd();
 }
