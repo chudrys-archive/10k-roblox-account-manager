@@ -1,6 +1,6 @@
 {
     "name":  "10k-account-manager",
-    "version": "9.0.13",
+    "version": "9.1.0",
     "private":  true,
     "description":  "Roblox multi-account manager: encrypted vault, multi-instance, keep-alive watchdog, server browser, local API.",
     "main":  "src/main.js",

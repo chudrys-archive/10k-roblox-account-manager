@@ -716,7 +716,7 @@ class Server {
     this.route('POST', '/ui/keepalive', async ({ body }) => {
       const list = ids(body);
       if (body.enabled && isLocked()) throw new HttpError(403, KEEPALIVE_LOCK_MESSAGE);
-      // Turning keep-alive on for an account must do something: if relaunching is switched off everywhere, switch it on.
+      // Turning auto reconnect on for an account must do something: if relaunching is switched off everywhere, switch it on.
       if (body.enabled && !c.settings.get('watchdog').enabled) c.settings.update({ watchdog: { restartOnCrash: true } });
       if (body.enabled) {
         if (!body.target && !String(body.input || '').trim()) {
@@ -796,7 +796,16 @@ class Server {
       const patch = { ...body };
       if (patch.api && patch.api.password === '') delete patch.api.password; // blank = keep
       if (patch.api && patch.api.clearPassword) { patch.api.password = ''; delete patch.api.clearPassword; }
+      const wasOn = !!c.settings.get('watchdog').enabled;
       c.settings.update(patch);
+      // Auto reconnect switched on: every client already running is covered from now on, into the game it is in
+      if (!wasOn && c.settings.get('watchdog').enabled && !isLocked()) {
+        for (const inst of c.launcher.instances.values()) {
+          const acc = c.accounts.get(inst.accountId);
+          const target = acc && c.launcher.currentTarget(acc);
+          if (acc && target && !acc.keepAlive.enabled) c.accounts.update(acc.id, { keepAlive: { enabled: true, target } });
+        }
+      }
       this.robloxInfo = null;
       this.pushState();
       return c.settings.publicView();

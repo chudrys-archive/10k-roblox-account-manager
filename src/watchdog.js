@@ -16,7 +16,7 @@ const RESUME_REFRESH_MS = 10 * 60e3;
 const RESUME_MAX_ACCOUNTS = 200;
 
 /**
- * Which keep-alive accounts to bring back after the manager (or the whole PC) restarted while they were running.
+ * Which auto reconnect accounts to bring back after the manager (or the whole PC) restarted while they were running.
  * saved = { at, accounts: [id] } as written by the watchdog; accounts that were closed on purpose are never in it.
  * Returns [{ id, at }]: the time each one may start. They are spread by the launch delay plus a random few seconds, so a
  * whole fleet does not sign in at once (a sign-in burst is what Roblox answers with a verification).
@@ -73,7 +73,7 @@ function exitBurst(times, now = Date.now(), rand = Math.random) {
 const PRESENCE = { 0: 'Offline', 1: 'Online (not in game)', 2: 'In game', 3: 'In Studio', 4: 'Invisible' };
 
 /**
- * Keep-alive: for every account with keepAlive.enabled, relaunch a client that was open and then closed (crash or
+ * Auto reconnect: for every account with keepAlive.enabled, relaunch a client that was open and then closed (crash or
  * closed window). Opt-in extras: rejoin after a logged disconnect, kill a hung window, scheduled restarts. Presence
  * is only shown as status and never restarts a running client.
  * Failures back off exponentially; relaunches are capped per hour so a broken game can't loop forever.
@@ -111,7 +111,7 @@ class Watchdog extends EventEmitter {
 
   /**
    * Rejoin budget. Every kick or disconnect restart counts. When `breakerDisconnects` of them fall
-   * inside `breakerWindowMin`, keep-alive is switched off for that account: rejoining again and
+   * inside `breakerWindowMin`, auto reconnect is switched off for that account: rejoining again and
    * again is what gets accounts asked to verify. Returns true when the budget is spent.
    */
   recordDrop(acc, s, now = Date.now()) {
@@ -123,17 +123,17 @@ class Watchdog extends EventEmitter {
     if (s.drops.length < w.breakerDisconnects) return false;
     acc.keepAlive.enabled = false;
     s.drops = [];
-    s.issue = `paused: ${w.breakerDisconnects} disconnects in ${w.breakerWindowMin} min, keep-alive stopped to avoid a verification`;
+    s.issue = `paused: ${w.breakerDisconnects} disconnects in ${w.breakerWindowMin} min, auto reconnect stopped to avoid a verification`;
     this.setStatus(s, 'off', s.issue);
     if (this.accounts.save) this.accounts.save();
     log.warn(`${acc.username}: ${s.issue}`);
-    this.alerts.send('throttled', `${acc.username}: keep-alive stopped`, `It disconnected ${w.breakerDisconnects} times within ${w.breakerWindowMin} minutes, so keep-alive was turned off to stop rejoin attempts. Check the account's History, then turn keep-alive back on when it is safe.`, { level: 'error', key: acc.id });
+    this.alerts.send('throttled', `${acc.username}: auto reconnect stopped`, `It disconnected ${w.breakerDisconnects} times within ${w.breakerWindowMin} minutes, so auto reconnect was turned off to stop rejoin attempts. Check the account's History, then turn auto reconnect back on when it is safe.`, { level: 'error', key: acc.id });
     this.note(acc, 'breaker', s.issue);
     return true;
   }
 
   start() {
-    if (isLocked()) { log.info('watchdog and keep-alive are locked off in this build; nothing will be started'); return; }
+    if (isLocked()) { log.info('watchdog and auto reconnect are locked off in this build; nothing will be started'); return; }
     this.resumeOn = true;
     const loop = async () => {
       try { await this.tick(); } catch (e) { log.error('tick: ' + e.message); }
@@ -152,8 +152,8 @@ class Watchdog extends EventEmitter {
         const other = this.accounts.list.find((a) => a.userId === ls.userId);
         const who = other ? other.username : `user ${ls.userId}`;
         log.error(`IDENTITY MISMATCH: client pid ${inst.pid} was launched for ${acc.username} but is signed in as ${who} - closing it`);
-        this.note(acc, 'identity', `Client was signed in as ${who}. It was closed and keep-alive paused.`);
-        this.alerts.send('sameAccount', `Account mix-up prevented`, `A client launched for **${acc.username}** was signed in as **${who}**. It was closed and keep-alive for ${acc.username} was paused. Re-validate the account before relaunching.`, { level: 'error', key: acc.id, force: true });
+        this.note(acc, 'identity', `Client was signed in as ${who}. It was closed and auto reconnect paused.`);
+        this.alerts.send('sameAccount', `Account mix-up prevented`, `A client launched for **${acc.username}** was signed in as **${who}**. It was closed and auto reconnect for ${acc.username} was paused. Re-validate the account before relaunching.`, { level: 'error', key: acc.id, force: true });
         if (acc.keepAlive.enabled) { acc.keepAlive.enabled = false; this.accounts.save(); }
         const s = this.st(acc.id);
         s.issue = `paused: client was signed in as ${who}`;
@@ -173,7 +173,7 @@ class Watchdog extends EventEmitter {
       const acc = this.accounts.get(inst.accountId);
       const byHand = !inst.killReason && inst.exitCode === 0; // clean exit: the window was closed by hand
       if (acc && acc.keepAlive.enabled && !inst.killReason && !byHand) {
-        this.alerts.send('crash', `${acc.username}: client closed`, 'The Roblox client exited unexpectedly (crash or closed window). Keep-alive is relaunching it.', { key: acc.id });
+        this.alerts.send('crash', `${acc.username}: client closed`, 'The Roblox client exited unexpectedly (crash or closed window). Auto reconnect is relaunching it.', { key: acc.id });
       }
       // exits the person did not ask for count toward a burst; a restart we did ourselves does not
       let extraMs = 0;
@@ -213,7 +213,7 @@ class Watchdog extends EventEmitter {
       const ka = acc.keepAlive;
       const s = this.st(acc.id);
       if (!ka.enabled || !ka.target) {
-        // keep the reason if keep-alive paused itself (wrong account / signed in elsewhere) so the user sees why
+        // keep the reason if auto reconnect paused itself (wrong account / signed in elsewhere) so the user sees why
         if (s.status !== 'off') this.setStatus(s, 'off', s.issue || '');
         s.failures = 0; s.nextAttemptAt = 0; s.armed = false;
         continue;
@@ -228,7 +228,7 @@ class Watchdog extends EventEmitter {
       if (acc.status === 'verify') { this.setStatus(s, 'error', 'needs verification'); continue; }
       if (acc.status === 'invalid' || acc.status === 'banned') { this.setStatus(s, 'error', acc.statusMsg || 'account unusable'); continue; }
       if (this.launcher.pending.has(acc.id)) { s.armed = true; this.setStatus(s, 'launching'); continue; }
-      if (this.launcher.isHeld?.(acc.id) && !this.launcher.byAccount(acc.id).length) { s.armed = false; this.setStatus(s, 'stopped', 'closed on purpose - keep-alive will not relaunch it until you launch it'); continue; }
+      if (this.launcher.isHeld?.(acc.id) && !this.launcher.byAccount(acc.id).length) { s.armed = false; this.setStatus(s, 'stopped', 'closed on purpose - auto reconnect will not relaunch it until you launch it'); continue; }
 
       const inst = this.launcher.byAccount(acc.id)[0];
       if (inst) {
@@ -245,27 +245,27 @@ class Watchdog extends EventEmitter {
         if (w.rejoin && ls && !ls.inGame && ls.disconnectedAt && now - ls.disconnectedAt > w.disconnectGraceSec * 1000) {
           if (ls.rejoinLoop) {
             // The client kept retrying the join and Roblox kept refusing it (usually a moderated account). Restarting
-            // would only repeat that, so close the dead client, turn keep-alive off and re-check the account.
-            log.warn(`${acc.username}: joins are being rejected (${ls.reason}) - closing the client and pausing keep-alive`);
-            this.alerts.send('disconnect', `${acc.username}: cannot rejoin`, `Roblox keeps rejecting this account's join (${ls.reason}). The client was closed and keep-alive turned off. Validate the account to see if it is moderated.`, { level: 'error', key: acc.id });
+            // would only repeat that, so close the dead client, turn auto reconnect off and re-check the account.
+            log.warn(`${acc.username}: joins are being rejected (${ls.reason}) - closing the client and pausing auto reconnect`);
+            this.alerts.send('disconnect', `${acc.username}: cannot rejoin`, `Roblox keeps rejecting this account's join (${ls.reason}). The client was closed and auto reconnect turned off. Validate the account to see if it is moderated.`, { level: 'error', key: acc.id });
             acc.keepAlive.enabled = false;
             this.accounts.save();
             s.issue = `paused: ${ls.reason}`;
             this.setStatus(s, 'off', s.issue);
-            this.note(acc, 'breaker', 'Joins rejected repeatedly. Client closed, keep-alive turned off.');
+            this.note(acc, 'breaker', 'Joins rejected repeatedly. Client closed, auto reconnect turned off.');
             ls.disconnectedAt = 0;
             await this.launcher.kill([inst.pid], 'joins rejected');
             this.accounts.validate(acc).catch((e) => log.warn(`${acc.username}: re-check failed: ${e.message}`));
             continue;
           }
           if (SAME_ACCOUNT.has(ls.code)) {
-            log.warn(`${acc.username}: account was launched somewhere else (code ${ls.code}) - pausing keep-alive to avoid fighting over the session`);
-            this.alerts.send('sameAccount', `${acc.username}: signed in elsewhere`, `Roblox disconnected this client because the same account joined a game from another device/client (code ${ls.code}). Keep-alive was turned off for this account.`, { level: 'error', key: acc.id });
+            log.warn(`${acc.username}: account was launched somewhere else (code ${ls.code}) - pausing auto reconnect to avoid fighting over the session`);
+            this.alerts.send('sameAccount', `${acc.username}: signed in elsewhere`, `Roblox disconnected this client because the same account joined a game from another device/client (code ${ls.code}). Auto reconnect was turned off for this account.`, { level: 'error', key: acc.id });
             acc.keepAlive.enabled = false;
             this.accounts.save();
             s.issue = `paused: ${ls.reason}`;
             this.setStatus(s, 'off', s.issue);
-            this.note(acc, 'breaker', `Signed in elsewhere (code ${ls.code}). Keep-alive turned off.`);
+            this.note(acc, 'breaker', `Signed in elsewhere (code ${ls.code}). Auto reconnect turned off.`);
             ls.disconnectedAt = 0;
             continue;
           }
@@ -303,11 +303,11 @@ class Watchdog extends EventEmitter {
         continue;
       }
 
-      // Not running. Keep-alive only brings back a client it has seen running (crash, closed window, kick). Turning keep-alive on
+      // Not running. Auto reconnect only brings back a client it has seen running (crash, closed window, kick). Turning auto reconnect on
       // for an account that is not open does not start it, unless the person allowed that in Settings.
       if (!s.armed && !w.startOnEnable) {
         s.failures = 0; s.nextAttemptAt = 0;
-        this.setStatus(s, 'idle', 'Standby: keep-alive relaunches this account only after a client that was open closes. Launch it yourself to start.');
+        this.setStatus(s, 'idle', 'Standby: auto reconnect relaunches this account only after a client that was open closes. Launch it yourself to start.');
         continue;
       }
       if (s.nextAttemptAt && now < s.nextAttemptAt) {
@@ -348,9 +348,9 @@ class Watchdog extends EventEmitter {
         if (e && e.verification) {
           // Don't keep asking: every attempt makes Roblox more suspicious. The person completes it.
           s.nextAttemptAt = Date.now() + VERIFY_PAUSE_MS;
-          s.msg = 'Roblox wants verification: open this account in the browser (Open browser), complete the check, then keep-alive resumes';
-          log.warn(`${acc.username}: Roblox asked for verification; keep-alive retries in 30 min`);
-          this.alerts.send('launchFail', `${acc.username}: verification needed`, 'Roblox asked this account to verify before joining. Open it in the browser from the manager, complete the check, and keep-alive will resume (it retries every 30 minutes on its own).', { level: 'error', key: acc.id });
+          s.msg = 'Roblox wants verification: open this account in the browser (Open browser), complete the check, then auto reconnect resumes';
+          log.warn(`${acc.username}: Roblox asked for verification; auto reconnect retries in 30 min`);
+          this.alerts.send('launchFail', `${acc.username}: verification needed`, 'Roblox asked this account to verify before joining. Open it in the browser from the manager, complete the check, and auto reconnect will resume (it retries every 30 minutes on its own).', { level: 'error', key: acc.id });
           this.setStatus(s, 'error', s.msg);
           return;
         }
@@ -367,7 +367,7 @@ class Watchdog extends EventEmitter {
   }
 
   /**
-   * After a restart of the manager or the PC: read the list of keep-alive accounts that were running and schedule each one to start, one
+   * After a restart of the manager or the PC: read the list of auto reconnect accounts that were running and schedule each one to start, one
    * at a time. Runs once, on the first tick. Accounts closed on purpose were taken off the list when they were stopped.
    */
   applyResume(now = Date.now(), rand = Math.random) {
@@ -387,11 +387,11 @@ class Watchdog extends EventEmitter {
       if (acc) this.note(acc, 'resume', 'The manager restarted while this account was running. Bringing it back.');
       n++;
     }
-    if (n) log.info(`resuming ${n} keep-alive account(s) after a restart, one at a time`);
+    if (n) log.info(`resuming ${n} auto reconnect account(s) after a restart, one at a time`);
     return plan;
   }
 
-  /** Remember which keep-alive accounts are running (armed), so a restart of the PC or the manager can bring them back. */
+  /** Remember which auto reconnect accounts are running (armed), so a restart of the PC or the manager can bring them back. */
   saveResume(now = Date.now()) {
     if (this.stopped) return;
     const ids = (this.accounts.list || []).filter((a) => a.keepAlive && a.keepAlive.enabled && this.st(a.id).armed).map((a) => a.id);

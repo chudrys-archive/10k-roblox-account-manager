@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.1.0:** Keep-alive is now one setting, **Auto reconnect**: an account that is kicked, disconnected, crashes or is closed comes back into the same game. Turning it on covers the clients already running. Type "auto reconnect on".
+
 **v9.0.13:** A client whose CPU time Windows hides shows a dash instead of a false 0%.
 
 **v9.0.12:** Type "watch sign-ins 6h". A value that is not a choice lists the choices.

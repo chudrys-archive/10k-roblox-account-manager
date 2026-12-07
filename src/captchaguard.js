@@ -13,7 +13,7 @@ const BLANK = { paused: false, since: 0, account: '', reason: '', resumeAt: 0 };
 
 /**
  * Captcha guard. When Roblox shows a captcha or verification for any account, automatic activity
- * (keep-alive rejoins, watchdog restarts, server hops, API launches) stops for every account, not
+ * (auto reconnect rejoins, watchdog restarts, server hops, API launches) stops for every account, not
  * just the one that was challenged. Roblox often challenges a burst of rejoins from one network, so
  * stopping everything is what keeps the other accounts from being challenged too. The state is saved
  * to disk: a restart of the manager does not silently resume automation while Roblox still wants a check.

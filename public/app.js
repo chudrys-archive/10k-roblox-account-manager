@@ -340,7 +340,7 @@ function renderGuard() {
   if (!g || !g.paused) { el.classList.add('hidden'); if (el.dataset.on) { el.innerHTML = ''; delete el.dataset.on; } return; }
   el.dataset.on = '1';
   el.classList.remove('hidden');
-  el.innerHTML = `<div><b>Automation paused by the captcha guard.</b> ${g.account ? `${esc(g.account)} hit a captcha or verification at ${new Date(g.since).toLocaleTimeString()}. ` : ''}Keep-alive rejoins, restarts, server hops and API launches are stopped for every account. Open the flagged account in the browser, complete the check, click Validate, then resume.${g.resumeAt ? ` Resumes by itself at ${new Date(g.resumeAt).toLocaleTimeString()}.` : ''}</div>
+  el.innerHTML = `<div><b>Automation paused by the captcha guard.</b> ${g.account ? `${esc(g.account)} hit a captcha or verification at ${new Date(g.since).toLocaleTimeString()}. ` : ''}Auto reconnect rejoins, restarts, server hops and API launches are stopped for every account. Open the flagged account in the browser, complete the check, click Validate, then resume.${g.resumeAt ? ` Resumes by itself at ${new Date(g.resumeAt).toLocaleTimeString()}.` : ''}</div>
     <div class="btn-row" style="margin-top:10px"><button class="btn primary sm" id="guard-resume">${icon('play')}Resume automation</button></div>`;
 }
 $('#guard-banner').addEventListener('click', (e) => {
@@ -408,7 +408,7 @@ function renderStats() {
   const cards = [
     ['users', 'Accounts', acc.length, `${valid} valid${bad ? ` · <span class="err">${bad} need login</span>` : ''}${banned ? ` \u00b7 <span class="err">${banned} banned</span>` : ''}${verify ? ` · <span class="err">${verify} need verification</span>` : ''}`],
     ['play', 'Running', inst.length, inst.length ? `${(mem / 1024).toFixed(1)} GB RAM · queue ${S.launcher.queued.length}` : `queue ${S.launcher.queued.length}`],
-    ['shield', 'Keep-alive', ka.length, kaIssues ? `<span style="color:var(--warn)">${kaIssues} recovering</span>` : 'all healthy'],
+    ['shield', 'Auto reconnect', autoReconnectOn() ? 'On' : 'Off', kaIssues ? `<span style="color:var(--warn)">${kaIssues} reconnecting</span>` : `${ka.length} account${ka.length === 1 ? '' : 's'} covered`],
     ['zap', 'Anti-AFK', afkVal, esc(afkHint)],
     ...(S.executor && S.executor.enabled ? [['window', S.executor.name.replace(/\.exe$/i, ''), ({ running: 'Open', starting: 'Starting', waiting: 'Restarting', held: 'Closed', closed: 'Closed', standby: 'Standby', throttled: 'Paused', error: 'Problem' })[S.executor.status] || S.executor.status, esc(S.executor.status === 'running' ? `${S.executor.memMB} MB` : S.executor.msg)]] : []),
     ['hex', 'Robux', fmtNum(robux), 'across all accounts'],
@@ -477,7 +477,7 @@ function renderHealth() {
     ] : []),
     g.paused
       ? cell('err', 'Automation', 'Paused', '<button class="btn sm" id="fleet-resume">Resume</button> captcha guard')
-      : cell(!wd || kaBad ? 'warn' : 'ok', 'Automation', wd ? 'Watchdog on' : 'Watchdog paused', `${ka} keep-alive account${ka === 1 ? '' : 's'}${kaBad ? ` \u00b7 ${kaBad} recovering` : ''}`, 'Keep-alive brings back an account whose client closed, crashed or was kicked. Accounts that keep failing back off and are paused after too many tries.'),
+      : cell(!wd || kaBad ? 'warn' : 'ok', 'Auto reconnect', wd ? 'On' : 'Off', `${ka} account${ka === 1 ? '' : 's'} covered${kaBad ? ` \u00b7 ${kaBad} reconnecting` : ''}`, 'Brings back an account whose client closed, crashed or was kicked. An account that keeps failing backs off and is paused after too many tries.'),
     ...(multi ? [cell(multi.mutex === 'held' ? 'ok' : 'err', 'Multi-instance', multi.mutex === 'held' ? 'Active' : 'Needs fix',
       multi.mutex === 'held' ? 'clients run side by side' : `<button class="btn sm" id="fleet-multi">Fix now</button> ${esc(multi.mutex === 'lock holder not running' ? 'lock holder not running' : 'a client owns the lock')}`,
       "The manager holds Roblox's single-instance lock so several clients can run at once. Fix now frees the lock inside running clients without closing them and restarts the lock holder if it stopped.")] : []),
@@ -533,7 +533,7 @@ function renderFleet() {
     const ev = S.lastEvents && S.lastEvents[a.id];
     const er = S.lastErrors && S.lastErrors[a.id];
     rows.push(`<tr data-acc="${esc(a.id)}"><td><b>${esc(nameOf(a))}</b></td>` +
-      `<td><span class="st ${cls}"><span class="dot ${cls}"></span>${esc(ws ? `keep-alive: ${ws}` : 'waiting to relaunch')}</span></td>` +
+      `<td><span class="st ${cls}"><span class="dot ${cls}"></span>${esc(ws === 'waiting' || !ws ? 'reconnecting soon' : ws === 'launching' ? 'reconnecting' : ws)}</span></td>` +
       `<td class="num muted">\u2014</td><td class="num muted">\u2014</td><td class="num muted">\u2014</td><td class="num muted">\u2014</td><td></td>` +
       `<td class="ev" title="${esc(ev ? ev.msg : '')}">${ev ? `${esc(fmtAgo(ev.t))} \u00b7 ${esc(ev.msg)}` : '<span class="muted">\u2014</span>'}</td>` + errCell(er) + '</tr>');
   }
@@ -600,11 +600,9 @@ $('#group-chips').addEventListener('contextmenu', (e) => {
   const members = S.accounts.filter((a) => a.group === g);
   const usable = members.filter((a) => a.status === 'valid').map((a) => a.id);
   const running = members.filter((a) => instOf(a.id)).map((a) => a.id);
-  const kaOn = usable.length > 0 && usable.every((id) => accById(id).keepAlive.enabled);
   const items = [{ header: g + ' \u00b7 ' + members.length + ' account' + (members.length === 1 ? '' : 's') },
     { icon: 'play', label: 'Launch group (' + usable.length + ' valid)', fn: () => (usable.length ? ACT.launch(usable) : toast('info', 'No valid accounts in this group')) },
     ...(running.length ? [{ icon: 'stop', label: 'Stop group (' + running.length + ' running)', fn: () => ACT.stop(running) }] : []),
-    { icon: 'shield', label: kaOn ? 'Keep-alive off for group' : 'Keep-alive on for group', fn: () => (usable.length ? ACT.keepAlive(usable, !kaOn) : toast('info', 'No valid accounts in this group')) },
     { icon: 'check', label: 'Select group', fn: () => { members.filter((a) => !a.main).forEach((a) => selected.add(a.id)); selectionChanged(); } },
   ];
   openMenu(e.clientX, e.clientY, items);
@@ -654,14 +652,6 @@ function clientCell(a) {
   return `<div class="client"><span class="muted" title="Live presence from Roblox">${esc(prTxt)}</span><span class="loc muted">${esc(prLoc)}</span></div>`;
 }
 
-function kaCell(a) {
-  const wd = S.watchdog[a.id];
-  const on = a.keepAlive.enabled;
-  const st = on ? (wd?.status || 'waiting') : '';
-  const label = { running: 'healthy', idle: 'standby', launching: 'launching', waiting: 'recovering', stopped: 'stopped', throttled: 'throttled', error: 'error', paused: 'paused' }[st] || st;
-  return `<div style="display:flex;align-items:center;gap:8px"><label class="switch" title="${on ? esc('Target: ' + (a.keepAlive.target?.label || '')) : 'Keep this account in game automatically'}"><input type="checkbox" data-ka ${on ? 'checked' : ''}><span></span></label>
-    ${on ? `<span class="badge ${esc(st)}" title="${esc(wd?.msg || '')}">${esc(label)}</span>` : wd?.msg ? `<span class="err small" title="${esc(wd.msg)}">${esc(wd.msg.slice(0, 40))}</span>` : ''}</div>`;
-}
 
 function renderTable() {
   if (!S || dragId) return; // don't rebuild rows under an active drag
@@ -683,7 +673,6 @@ function renderTable() {
       <td><span class="badge ${esc(a.status)}" title="${esc(a.statusMsg || 'checked ' + fmtAgo(a.lastValidatedAt))}">${esc(a.status === 'invalid' ? 'login needed' : a.status === 'verify' ? 'needs verification' : a.status)}</span></td>
       <td>${fmtNum(a.robux)}</td>
       <td>${clientCell(a)}</td>
-      <td>${kaCell(a)}</td>
       <td><div class="row-actions">
         ${inst ? `<button class="btn icon sm" data-row="focus" title="Show window">${icon('focus')}</button><button class="btn icon sm" data-row="stop" title="Stop">${icon('stop')}</button>`
                : `<button class="btn icon sm" data-row="launch" title="Launch">${icon('play')}</button>`}
@@ -691,8 +680,8 @@ function renderTable() {
     </tr>`;
   }).join('');
   setHtml('#acc-table tbody', rows || (S.accounts.length
-    ? '<tr><td colspan="8"><div class="empty">No accounts match this filter.</div></td></tr>'
-    : `<tr><td colspan="8"><div class="welcome"><img class="logo" src="/logo.svg" alt=""><h2>Welcome to 10k's Account Manager</h2><p>Run several Roblox accounts side by side and keep them online. Three steps to get going:</p><ol class="steps"><li><span class="n">1</span><div><b>Add an account</b><span>Log in through a browser window, or import a cookie.</span></div></li><li><span class="n">2</span><div><b>Pick who and where</b><span>On the Play page, tick your accounts and paste a place ID, game link or private server link.</span></div></li><li><span class="n">3</span><div><b>Launch</b><span>Press Launch selected. Turn on keep-alive to rejoin automatically.</span></div></li></ol><button class="btn primary" type="button" data-goto-add>${icon('plus')}Add your first account</button></div></td></tr>`));
+    ? '<tr><td colspan="7"><div class="empty">No accounts match this filter.</div></td></tr>'
+    : `<tr><td colspan="7"><div class="welcome"><img class="logo" src="/logo.svg" alt=""><h2>Welcome to 10k's Account Manager</h2><p>Run several Roblox accounts side by side and keep them online. Three steps to get going:</p><ol class="steps"><li><span class="n">1</span><div><b>Add an account</b><span>Log in through a browser window, or import a cookie.</span></div></li><li><span class="n">2</span><div><b>Pick who and where</b><span>On the Play page, tick your accounts and paste a place ID, game link or private server link.</span></div></li><li><span class="n">3</span><div><b>Launch</b><span>Press Launch selected. Auto reconnect brings dropped accounts back.</span></div></li></ol><button class="btn primary" type="button" data-goto-add>${icon('plus')}Add your first account</button></div></td></tr>`));
   const pickable = list.filter((a) => !a.main);
   $('#sel-all').checked = pickable.length > 0 && pickable.every((a) => selected.has(a.id));
   store.set('selected', [...selected]);
@@ -711,11 +700,6 @@ $('#acc-table tbody').addEventListener('click', (e) => {
   const tr = e.target.closest('tr[data-id]');
   if (!tr) return;
   const id = tr.dataset.id;
-  if (e.target.closest('[data-ka]')) {
-    e.preventDefault();
-    const a = accById(id);
-    return run(() => ACT.keepAlive([id], !a.keepAlive.enabled));
-  }
   if (e.target.closest('.switch')) return;
   const rb = e.target.closest('[data-row]');
   if (rb) {
@@ -830,7 +814,7 @@ const ACT = {
     if (!on) { await call('/ui/keepalive', { ids, enabled: false }); return toast('ok', 'Keep-alive off'); }
     const { input, jobId } = launchInput();
     const r = await call('/ui/keepalive', { ids, enabled: true, input, jobId });
-    toast('ok', `Keep-alive on → ${r.target.label}`);
+    toast('ok', `Auto reconnect on → ${r.target.label}`);
   },
   async window(id, cmd) { const i = instOf(id); if (!i) throw new Error('not running'); await call('/ui/window', { pid: i.pid, cmd }); },
   async group(ids) {
@@ -889,7 +873,6 @@ const ACT = {
 function menuFor(ids) {
   const one = ids.length === 1 ? accById(ids[0]) : null;
   const running = ids.some((id) => instOf(id));
-  const kaOn = ids.every((id) => accById(id)?.keepAlive.enabled);
   const afkOff = ids.every((id) => accById(id)?.fields?.antiAfk === 'off');
   const items = [{ header: one ? nameOf(one) : `${ids.length} accounts` },
     { icon: 'play', label: 'Launch', fn: () => ACT.launch(ids) },
@@ -899,7 +882,6 @@ function menuFor(ids) {
     ...(running ? [{ icon: 'stop', label: 'Stop', fn: () => ACT.stop(ids) }] : []),
     ...(ids.some((id) => S.launcher.queued.includes(id)) ? [{ icon: 'stop', label: 'Cancel queued launch', fn: () => ACT.cancelQueue(ids) }] : []),
     '-',
-    { icon: 'shield', label: kaOn ? 'Keep-alive off' : 'Keep-alive on', fn: () => ACT.keepAlive(ids, !kaOn) },
     { icon: 'zap', label: afkOff ? 'Enable anti-AFK' : 'Disable anti-AFK', fn: () => ACT.antiAfkFor(ids, afkOff) },
     { icon: 'sound', label: 'Audio: always muted', fn: () => ACT.audio(ids, 'mute') },
     { icon: 'sound', label: 'Audio: never muted', fn: () => ACT.audio(ids, 'unmute') },
@@ -942,7 +924,7 @@ function bringToServer(host, srv) {
   const d = openDialog(`<h2>Bring accounts to ${esc(nameOf(host))}'s server</h2>
     <p class="lead">Server <span class="mono">${esc(srv.jobId)}</span> · place ${srv.placeId}. Accounts already running are moved over.</p>
     <div style="max-height:320px;overflow:auto;margin-top:6px">${others.map((a) => `<label class="toggle-row" style="cursor:pointer"><input type="checkbox" class="cb" value="${a.id}" ${selected.has(a.id) ? 'checked' : ''}>
-      <span class="txt">${esc(nameOf(a))} <small>${instOf(a.id) ? 'running – will be moved' : 'offline'}${a.keepAlive.enabled ? ' · keep-alive follows' : ''}</small></span></label>`).join('')}</div>
+      <span class="txt">${esc(nameOf(a))} <small>${instOf(a.id) ? 'running – will be moved' : 'offline'}${a.keepAlive.enabled ? ' · auto reconnect follows' : ''}</small></span></label>`).join('')}</div>
     <div class="toggle-row"><label class="switch"><input type="checkbox" id="bt-ka"><span></span></label><div class="txt">Also keep them alive in this server</div></div>
     <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn primary" id="bt-go">${icon('play')}Send</button></div>`);
   bind($('#bt-go', d), async () => {
@@ -968,14 +950,18 @@ $('#selbar').addEventListener('click', (e) => {
     if (act === 'stop') return ACT.stop(ids);
     if (act === 'restart') return ACT.restart(ids);
     if (act === 'hop') return ACT.hop(ids);
-    if (act === 'ka-on') return ACT.keepAlive(ids, !ids.every((id) => accById(id).keepAlive.enabled));
     if (act === 'group') return ACT.group(ids);
   });
 });
 
 // side panel buttons
 bind($('#btn-launch'), () => ACT.launch(needSel()));
-bind($('#btn-ka-on'), () => { const ids = needSel(); return ACT.keepAlive(ids, !ids.every((id) => accById(id)?.keepAlive?.enabled)); });
+bind($('#btn-ka-on'), () => setAutoReconnect(!autoReconnectOn()));
+function autoReconnectOn() { const w = (S && S.settings.watchdog) || {}; return !!(w.rejoin || w.restartOnCrash); }
+async function setAutoReconnect(on) {
+  await call('/ui/settings', { watchdog: { rejoin: on, restartOnCrash: on } });
+  toast('ok', on ? 'Auto reconnect on' : 'Auto reconnect off');
+}
 bind($('#btn-validate'), () => ACT.validate(selIds()));
 // Cookie checker: validate cookies without adding them
 bind($('#btn-check-ban'), async () => {
@@ -1011,7 +997,7 @@ bind($('#btn-tile'), async () => { const r = await call('/ui/tile', {}); toast('
 bind($('#btn-kill-all'), async () => {
   const ka = S.accounts.filter((a) => a.keepAlive.enabled).length;
   const keptMain = S.settings.closeAllKeepsMain === false ? [] : S.accounts.filter((a) => a.main && instOf(a.id)).map(nameOf);
-  if (!await confirmDialog('Close every Roblox client?', `Clients are closed one by one, 10-15 seconds apart. Includes windows not started by the manager.${keptMain.length ? ` ${keptMain.join(', ')} stays open (Main account).` : ''}${ka ? ` ${ka} keep-alive account(s) will be relaunched unless you turn keep-alive off first.` : ''}`, { ok: 'Close all', danger: true })) return;
+  if (!await confirmDialog('Close every Roblox client?', `Clients are closed one by one, 10-15 seconds apart. Includes windows not started by the manager.${keptMain.length ? ` ${keptMain.join(', ')} stays open (Main account).` : ''}${ka ? ` ${ka} auto reconnect account(s) will be relaunched unless you turn auto reconnect off first.` : ''}`, { ok: 'Close all', danger: true })) return;
   const r = await call('/ui/kill', { all: true }); toast('ok', r.already ? 'Already closing clients one by one' : `Closing ${r.closing} client(s) one by one, 10-15 s apart`);
 });
 function applyTheme(t) {
@@ -1027,8 +1013,8 @@ bind($('#btn-quit'), async () => {
   const ka = S.accounts.filter((a) => a.keepAlive.enabled).length;
   const clients = S.launcher.instances.length + S.launcher.unknown.length;
   const text = 'Quitting stops the manager and all of its background processes.' +
-    (clients ? ` Your ${clients} Roblox client(s) keep running unless you close them below (keep-alive, anti-AFK and alerts stop until you start the manager again).` : '') +
-    (ka ? ` (${ka} account(s) use keep-alive.)` : '');
+    (clients ? ` Your ${clients} Roblox client(s) keep running unless you close them below (auto reconnect, anti-AFK and alerts stop until you start the manager again).` : '') +
+    (ka ? ` (${ka} account(s) use auto reconnect.)` : '');
   const r = await confirmDialog('Quit the manager?', text, { ok: 'Quit', check: clients ? `Also close ${clients} Roblox client(s)` : '' });
   if (!r) return;
   await call('/ui/quit', { closeClients: !!(r && r.checked) });
@@ -1229,7 +1215,7 @@ function openDetails(id) {
       <div><div class="sub-f">Graphics quality</div><select id="d-gfx">${perfOpts([[0, 'Global'], [1, '1 (lowest)'], [2, '2'], [3, '3'], [5, '5'], [8, '8'], [10, '10']], (a.perf && a.perf.graphicsLevel) || 0)}</select></div>
       <div><div class="sub-f">Window size</div><select id="d-win">${perfOpts([['0x0', 'Global'], ['160x120', '160 x 120'], ['240x180', '240 x 180'], ['320x240', '320 x 240'], ['480x270', '480 x 270'], ['640x360', '640 x 360'], ['800x600', '800 x 600']], a.perf && a.perf.windowWidth ? a.perf.windowWidth + 'x' + a.perf.windowHeight : '0x0')}</select></div>
     </div>
-    ${a.keepAlive.enabled ? `<div class="small">Keep-alive target: <b>${esc(a.keepAlive.target?.label)}</b></div>` : ''}
+    ${a.keepAlive.enabled ? `<div class="small">Reconnects into: <b>${esc(a.keepAlive.target?.label)}</b></div>` : ''}
     <label class="f">History (this session)</label>
     <ol class="hist" id="d-history"><li><span class="ht muted">…</span><span class="muted">Loading</span></li></ol>
     <div class="btn-row">
@@ -1433,15 +1419,15 @@ const SETTINGS = [
     ['antiAfk.includeUntracked', 'bool', 'Also nudge Roblox windows not started here'],
   ]],
   ['Captcha guard', 'lock', [
-    ['captchaGuard.enabled', 'bool', 'Pause automation on a captcha', 'When Roblox shows a captcha or verification for any account, keep-alive rejoins, restarts, server hops and API launches stop until you resume'],
+    ['captchaGuard.enabled', 'bool', 'Pause automation on a captcha', 'When Roblox shows a captcha or verification for any account, reconnects, restarts, server hops and API launches stop until you resume'],
     ['captchaGuard.pauseAll', 'bool', 'Pause every account, not only the flagged one', 'Off = only the flagged account is stopped and everything else keeps running'],
     ['captchaGuard.autoResumeMin', 'num', 'Resume by itself after (minutes, 0 = never)', '0 waits for you to press Resume. Accounts still marked "needs verification" stay blocked until they are validated'],
   ]],
-  ['Keep-alive watchdog', 'shield', [
+  ['Auto reconnect', 'shield', [
     ['watchdog.enabled', 'bool', 'Watchdog enabled', 'Master switch for automatic relaunching'],
-    ['watchdog.startOnEnable', 'bool', 'Also start accounts that are not open', 'Off (recommended): keep-alive only relaunches a client that was open and then closed or crashed. On: it also launches keep-alive accounts by itself, for example after a reboot'],
-    ['watchdog.resumeAfterRestart', 'bool', 'Bring accounts back after a restart', 'If the PC restarts or the manager crashes while keep-alive accounts are running, they are launched again one at a time. Accounts you closed yourself stay closed, and a list older than 12 hours is ignored'],
-    ['watchdog.breakerDisconnects', 'num', 'Stop keep-alive after this many disconnects (0 = off)', 'Kicks and lost connections inside the window below turn keep-alive off for that account, so it stops rejoining and does not get asked to verify'],
+    ['watchdog.startOnEnable', 'bool', 'Also start accounts that are not open', 'Off (recommended): auto reconnect only relaunches a client that was open and then closed or crashed. On: it also launches covered accounts by itself, for example after a reboot'],
+    ['watchdog.resumeAfterRestart', 'bool', 'Bring accounts back after a restart', 'If the PC restarts or the manager crashes while covered accounts are running, they are launched again one at a time. Accounts you closed yourself stay closed, and a list older than 12 hours is ignored'],
+    ['watchdog.breakerDisconnects', 'num', 'Stop reconnecting after this many disconnects (0 = off)', 'Kicks and lost connections inside the window below turn auto reconnect off for that account, so it stops rejoining and does not get asked to verify'],
     ['watchdog.breakerWindowMin', 'num', 'Disconnect window (minutes)'],
     ['watchdog.presenceCheck', 'bool', 'Presence fallback check', 'Also asks Roblox whether the account is in a game and shows it as the status. It never closes or restarts a client'],
     ['watchdog.disconnectGraceSec', 'num', 'Restart after disconnect (seconds)', 'Kicks and lost connections are read from the client log. Teleports reconnect within seconds and are ignored'],
@@ -1467,12 +1453,12 @@ const SETTINGS = [
     ['cpuCapSpareFront', 'bool', 'Never cap the client in front or one still loading', 'Keeps the window you are playing smooth and lets new clients finish joining quickly'],
     ['graphicsApi', [['auto', 'Automatic (Roblox decides)'], ['d3d11', 'Direct3D 11'], ['vulkan', 'Vulkan'], ['opengl', 'OpenGL']], 'Graphics API', 'Applied on next launch through an allow-listed flag. The client log shows which API a client actually used: check the Clients page. Vulkan and OpenGL can crash or glitch on some GPUs'],
     ['minimizedAction', [['leave', 'Leave minimized'], ['park', 'Move off-screen instead']], 'When a client is minimized', 'Minimized Roblox windows can use more memory over time on some setups. Off-screen keeps the window restored instead. Use an experiment to see which is better on your PC'],
-    ['schedule.enabled', 'bool', 'Run window for automatic launches', 'Keep-alive only launches inside the window. Clients already running are left alone unless the option below is on'],
+    ['schedule.enabled', 'bool', 'Run window for automatic launches', 'Auto reconnect only launches inside the window. Clients already running are left alone unless the option below is on'],
     ['schedule.start', 'text', 'Window starts (HH:MM, local time)'],
     ['schedule.end', 'text', 'Window ends (HH:MM, local time). Past midnight is fine'],
     ['schedule.days', 'text', 'Days (1 = Monday ... 7 = Sunday, e.g. 12345)'],
     ['schedule.closeAtEnd', 'bool', 'Close clients when the window ends', 'Staggered, 10-15 seconds apart, same as Close all'],
-    ['dryRun', 'bool', 'Dry run (launch nothing)', 'Launch buttons, keep-alive and experiments only write what they would do to Activity. Turn off to launch for real'],
+    ['dryRun', 'bool', 'Dry run (launch nothing)', 'Launch buttons, auto reconnect and experiments only write what they would do to Activity. Turn off to launch for real'],
     ['noPowerThrottle', 'bool', 'Keep clients out of efficiency mode', 'Asks Windows not to slow background or minimized clients (EcoQoS). Applies to running clients within a few seconds. Use an experiment to see whether it helps on your PC'],
     ['fastProfile', [['off', 'Off'], ['low', 'Low: lower texture quality'], ['lowest', 'Lowest: lowest textures, no post-processing']], 'Graphics preset', 'Written to every client on next launch. Custom FFlags below override it. Roblox ignores flags it does not allow'],
     ['fpsCap', 'num', 'FPS cap (0 = Roblox default)', 'Low caps (15–30) save lots of CPU/GPU on idle alts. Applies on next launch'],
@@ -1520,7 +1506,7 @@ const SETTINGS = [
     ['tray.hotkeyCloseAll', 'text', 'Hotkey: close all clients', 'Optional, for example Ctrl+Alt+Q. Closes every client one at a time, with no confirmation'],
   ]],
   ['General', 'gear', [
-    ['startWithWindows', 'bool', 'Start with Windows', 'Starts hidden in the background. With "Bring accounts back after a restart" on, keep-alive accounts that were running come back one at a time after a reboot'],
+    ['startWithWindows', 'bool', 'Start with Windows', 'Starts hidden in the background. With "Bring accounts back after a restart" on, covered accounts that were running come back one at a time after a reboot'],
     ['autoValidateOnStart', 'bool', 'Validate accounts on start'],
     ['validateEveryHours', 'num', 'Re-check logins automatically (hours, 0 = off)', 'Finds expired cookies before a launch fails. A Discord alert goes out for each account that needs a new login (turn that alert on below)'],
     ['openUiOnStart', 'bool', 'Open this window on start'],
@@ -1552,7 +1538,7 @@ const PICKERS = {
   'antiAfk.intervalMin': [pk([5, 8, 10, 12, 14, 15], fmtMin), 'Nudge every', 'Clients are always nudged before the 20-minute mark'],
   'antiAfk.waitUserIdleSec': [pk([0, 2, 4, 8, 15], fmtSec, 'Right away'), 'Wait until you pause input'],
   'captchaGuard.autoResumeMin': [pk([0, 5, 15, 30, 60, 120], fmtMin, 'Never'), 'Resume by itself after', '"Never" waits for you to press Resume. Accounts still marked "needs verification" stay blocked until they are validated'],
-  'watchdog.breakerDisconnects': [pk([0, 2, 3, 4, 6, 10], fmtPlain, 'Off'), 'Stop keep-alive after this many disconnects'],
+  'watchdog.breakerDisconnects': [pk([0, 2, 3, 4, 6, 10], fmtPlain, 'Off'), 'Stop reconnecting after this many disconnects'],
   'watchdog.breakerWindowMin': [pk([10, 20, 30, 60, 120], fmtMin), 'Disconnect window'],
   'watchdog.disconnectGraceSec': [pk([10, 15, 25, 45, 90], fmtSec), 'Restart after a disconnect'],
   'watchdog.presenceIntervalSec': [pk([20, 30, 45, 90, 180], fmtSec), 'Presence check interval'],
@@ -1648,7 +1634,7 @@ const secKey = (h) => h.textContent.trim().toLowerCase();
 // Settings areas, like the sidebar of the app they mirror: each area shows all of its sections together.
 const SET_AREAS = [
   ['Performance', 'gauge', ['performance preset', 'windows & performance', 'audio']],
-  ['Launching', 'play', ['launching', 'keep-alive watchdog', 'anti-afk', 'captcha guard', 'executor']],
+  ['Launching', 'play', ['launching', 'auto reconnect', 'anti-afk', 'captcha guard', 'executor']],
   ['Appearance', 'contrast', ['appearance', 'general']],
   ['Security', 'lock', ['vault security']],
   ['Remote', 'globe', ['local api', 'discord alerts', 'api reference']],
@@ -2291,8 +2277,8 @@ function paletteCommands() {
   add('Action', ids.length ? `Launch ${ids.length} selected` : 'Launch selected', 'Enter', need(() => ACT.launch(ids)));
   add('Action', 'Stop selected', '', need(() => ACT.stop(ids)));
   add('Action', 'Restart selected', '', need(() => ACT.restart(ids)));
-  add('Action', 'Keep-alive on for selected', '', need(() => ACT.keepAlive(ids, true)));
-  add('Action', 'Keep-alive off for selected', '', need(() => ACT.keepAlive(ids, false)));
+  add('Action', 'Auto reconnect on', '', () => setAutoReconnect(true));
+  add('Action', 'Auto reconnect off', '', () => setAutoReconnect(false));
   add('Action', 'Select all accounts', 'Ctrl+A', () => { visibleAccounts().filter((a) => !a.main).forEach((a) => selected.add(a.id)); selectionChanged(); });
   add('Action', 'Clear selection', 'Esc', () => { selected.clear(); selectionChanged(); });
   add('Action', 'Close all clients (one by one)', '', () => { showTab('clients'); $('#fleet-close').click(); });
@@ -2384,9 +2370,9 @@ function renderHome() {
   $('#home-title').textContent = n ? `${n} account${n === 1 ? '' : 's'} playing` : 'Home';
   const where = n ? (insts.find((i) => i.target && i.target.label) || {}).target : null;
   const w = S.settings.watchdog || {};
-  const relaunchOn = !!w.restartOnCrash;
+  const relaunchOn = !!(w.rejoin || w.restartOnCrash);
   setHtml('#home-sub', n
-    ? `${where && where.label ? `In ${esc(placeName(where.label))}. ` : ''}${relaunchOn ? 'Clients that close are relaunched.' : 'Clients that close stay closed.'} <button type="button" class="linkbtn" data-home-rejoin="${relaunchOn ? 0 : 1}">${relaunchOn ? 'Turn off' : 'Turn on'}</button>`
+    ? `${where && where.label ? `In ${esc(placeName(where.label))}. ` : ''}${relaunchOn ? 'Auto reconnect is on.' : 'Auto reconnect is off.'} <button type="button" class="linkbtn" data-home-rejoin="${relaunchOn ? 0 : 1}">${relaunchOn ? 'Turn off' : 'Turn on'}</button>`
     : 'Nothing is running right now.');
   const cpu = f.cpuPct != null ? Math.max(0, Math.min(100, f.cpuPct)) : null;
   const afkOn = !!((S.antiAfk && S.antiAfk.enabled) || (S.settings.antiAfk && S.settings.antiAfk.enabled));
@@ -2412,7 +2398,7 @@ function renderHome() {
     return `<div class="hcard ${tone}" data-id="${esc(a.id)}">
       <div class="hc-top">${avatarOf(a)}<div class="hc-name"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">MAIN</span>' : ''}</b>
         <span class="muted" title="${esc(placeName(i.target && i.target.label) || 'In game')}">${fmtDur(Date.now() - i.startedAt)} \u00b7 ${esc(placeName(i.target && i.target.label) || 'In game')}</span></div><span class="dot ${tone}" title="${tone === 'ok' ? 'In game' : tone === 'warn' ? 'Not in a game' : 'Needs a look'}"></span></div>
-      <div class="hc-tags">${cap ? `<span class="hc-tag">Max ${cap} FPS</span>` : ''}${a.keepAlive.enabled ? '<span class="hc-tag">Keep-alive</span>' : ''}${dis ? '<span class="hc-tag err">Disconnected</span>' : ''}${i.hung ? '<span class="hc-tag err">Not responding</span>' : ''}${i.muted ? '<span class="hc-tag">Muted</span>' : ''}</div>
+      <div class="hc-tags">${cap ? `<span class="hc-tag">Max ${cap} FPS</span>` : ''}${a.keepAlive.enabled && relaunchOn ? '<span class="hc-tag">Auto reconnect</span>' : ''}${dis ? '<span class="hc-tag err">Disconnected</span>' : ''}${i.hung ? '<span class="hc-tag err">Not responding</span>' : ''}${i.muted ? '<span class="hc-tag">Muted</span>' : ''}</div>
       <div class="hc-meters"><span>CPU</span><span class="meter"><span style="width:${cpuPct}%"></span></span><b${i.cpuHidden ? ' title="Windows does not report this client\'s CPU time"' : ''}>${i.cpuPct == null ? '\u2013' : i.cpuPct.toFixed(1) + '%'}</b>
         <span>Memory</span><span class="meter"><span style="width:${memPct}%"></span></span><b>${mb ? Math.round(mb) + ' MB' : '?'}</b></div>
       <div class="hc-act"><button class="btn sm" data-hact="focus">${icon('eye')}Show</button><button class="btn sm" data-hact="minimize">${icon('min')}Minimize</button><button class="btn sm icon hc-stop" data-hact="stop" title="Stop this client">${icon('stop')}</button></div>
@@ -2425,7 +2411,7 @@ $('#tab-home').addEventListener('change', (e) => {
 });
 $('#tab-home').addEventListener('click', (e) => {
   const rj = e.target.closest('[data-home-rejoin]');
-  if (rj) { const on = rj.dataset.homeRejoin === '1'; run(async () => { await call('/ui/settings', { watchdog: { restartOnCrash: on } }); toast('ok', on ? 'Clients that close are relaunched' : 'Clients that close stay closed'); }); return; }
+  if (rj) { const on = rj.dataset.homeRejoin === '1'; run(async () => { await call('/ui/settings', { watchdog: { rejoin: on, restartOnCrash: on } }); toast('ok', on ? 'Auto reconnect on' : 'Auto reconnect off'); }); return; }
   const hc = e.target.closest('[data-hc]');
   if (hc) { homeCompact = hc.dataset.hc === '1'; store.set('homeCompact', homeCompact); renderHome(); return; }
   const b = e.target.closest('[data-hact]');
@@ -2456,10 +2442,10 @@ function renderPlay() {
   const list = playList();
   const n = selIds().length;
   $('#play-count').textContent = `${n} of ${S.accounts.length} picked`;
-  const kaAll = n > 0 && selIds().every((id) => accById(id)?.keepAlive?.enabled);
-  $('#btn-ka-on').classList.toggle('on', kaAll);
-  $('#ka-label').textContent = kaAll ? 'Keep-alive is on' : 'Keep-alive';
-  $('#btn-ka-on').title = kaAll ? 'Click to turn keep-alive off for the picked accounts' : 'Relaunch the picked accounts if their client closes';
+  const arOn = autoReconnectOn();
+  $('#btn-ka-on').classList.toggle('on', arOn);
+  $('#ka-label').textContent = arOn ? 'Auto reconnect is on' : 'Auto reconnect is off';
+  $('#btn-ka-on').title = arOn ? 'Accounts that drop come back into the same game. Click to turn off.' : 'Click so accounts that drop come back into the same game';
   $('#play-all').textContent = list.length && list.every((a) => selected.has(a.id)) ? 'Clear' : 'Select all';
   setHtml('#pick-grid', list.length ? list.map((a) => {
     const [txt, tone] = playState(a);

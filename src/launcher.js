@@ -358,7 +358,7 @@ class Launcher extends EventEmitter {
     this.queue = Promise.resolve();
     this.pending = new Map();   // accountId -> promise
     this.jobs = new Map();   // accountId -> { cancelled, started } for launches still in the queue
-    this.holds = new Map();  // accountId -> time until keep-alive may not relaunch (set by a cancel)
+    this.holds = new Map();  // accountId -> time until auto reconnect may not relaunch (set by a cancel)
     this.queued = [];           // accountIds waiting
     this.tombstones = new Map(); // pid -> time we killed it (never re-adopt a dying process)
     this.runStart = new Map();   // accountId -> when its current run began (Close clients after); rejoins and restarts keep the run
@@ -565,7 +565,7 @@ class Launcher extends EventEmitter {
       }
       const procs = await this.helper.procs();
       // The helper can briefly return an empty list (restart, busy WMI). Treating that as "every client
-      // closed" dropped all instances at once, and keep-alive then relaunched clients still running.
+      // closed" dropped all instances at once, and auto reconnect then relaunched clients still running.
       // Two empty reads in a row are needed before anything is reconciled.
       if (!procs.length && this.instances.size) {
         this.emptyReads = (this.emptyReads || 0) + 1;
@@ -894,7 +894,7 @@ class Launcher extends EventEmitter {
     return p;
   }
 
-  /** Cancel launches still waiting in the queue (ids = null cancels all). A cancelled account is not relaunched by keep-alive for 10 min. Returns how many. */
+  /** Cancel launches still waiting in the queue (ids = null cancels all). A cancelled account is not relaunched by auto reconnect for 10 min. Returns how many. */
   cancelQueued(ids = null) {
     const want = ids ? new Set(ids) : null;
     let n = 0;
@@ -964,7 +964,7 @@ class Launcher extends EventEmitter {
     return new Set((this.accounts.list || []).filter((a) => a.main).map((a) => a.id));
   }
 
-  /** True while keep-alive relaunches of this account are paused by a cancel. */
+  /** True while auto reconnect relaunches of this account are paused by a cancel. */
   isHeld(accountId) {
     const until = this.holds.get(accountId);
     if (!until) return false;
@@ -1134,13 +1134,13 @@ class Launcher extends EventEmitter {
     return { pid: found.pid };
   }
 
-  /** Where an account "is": its running client's target, else keep-alive target, else last launch. */
+  /** Where an account "is": its running client's target, else auto reconnect target, else last launch. */
   currentTarget(acc) {
     const inst = this.byAccount(acc.id)[0];
     return (inst && inst.target) || (acc.keepAlive.enabled && acc.keepAlive.target) || acc.lastTarget || null;
   }
 
-  /** Close and relaunch into the same target (works with or without keep-alive). */
+  /** Close and relaunch into the same target (works with or without auto reconnect). */
   async restart(accountId) {
     const acc = this.accounts.get(accountId);
     if (!acc) throw new Error('account not found');
@@ -1152,7 +1152,7 @@ class Launcher extends EventEmitter {
   /**
    * Move an account to a different server of the same place. Picks a random non-full server that
    * isn't the current one (prefers servers with room for a party), then relaunches into it.
-   * Keep-alive follows the account to the new server.
+   * Auto reconnect follows the account to the new server.
    */
   async serverHop(accountId, { preferSmall = false } = {}) {
     const acc = this.accounts.get(accountId);
@@ -1212,8 +1212,8 @@ class Launcher extends EventEmitter {
   }
 
   /**
-   * Per-client rules from Settings that need no keep-alive: Minimize on launch, Restart on high memory, Restart clients every
-   * (accounts that keep-alive does not cover; keep-alive restarts its own) and Close clients after. One action per sync.
+   * Per-client rules from Settings that need no auto reconnect: Minimize on launch, Restart on high memory, Restart clients every
+   * (accounts that auto reconnect does not cover; auto reconnect restarts its own) and Close clients after. One action per sync.
    */
   async recoveryRules() {
     const now = Date.now();

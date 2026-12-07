@@ -64,7 +64,7 @@ function runScript(pids) {
 }
 
 /**
- * Looks at each keep-alive client's window now and then, and tells the watchdog when one is stuck on a frozen picture or showing
+ * Looks at each auto reconnect client's window now and then, and tells the watchdog when one is stuck on a frozen picture or showing
  * an error dialog. It never stores what it sees: the capture and the OCR run in memory inside screencheck.ps1.
  */
 class ScreenCheck {

@@ -81,7 +81,7 @@
               <button class="btn primary" id="btn-launch"><svg class="i fill" data-icon="play"></svg>Launch selected</button>
             </div>
             <div class="btn-row">
-              <button class="btn ka-btn" id="btn-ka-on" title="Relaunch the picked accounts if their client closes"><svg class="i" data-icon="shield"></svg><span id="ka-label">Keep-alive</span></button>
+              <button class="btn ka-btn" id="btn-ka-on" title="Bring an account back when it drops"><svg class="i" data-icon="shield"></svg><span id="ka-label">Auto reconnect</span></button>
               <button class="btn icon" id="btn-fav-add" title="Save as favorite"><svg class="i" data-icon="star"></svg></button>
             </div>
           </div>
@@ -114,7 +114,7 @@
             <tbody id="fleet-body"></tbody>
           </table>
           <div class="snap hidden" id="fleet-snapout"></div>
-          <div class="fleet-empty hidden" id="fleet-empty"><div class="empty-art"><svg class="i" data-icon="monitor"></svg></div><b>No clients running</b><p>Launch an account and it appears here with live memory use and growth. Keep-alive accounts waiting to rejoin show up here too.</p><button class="btn primary" type="button" data-goto="play"><svg class="i" data-icon="play"></svg>Go to Play</button></div>
+          <div class="fleet-empty hidden" id="fleet-empty"><div class="empty-art"><svg class="i" data-icon="monitor"></svg></div><b>No clients running</b><p>Launch an account and it appears here with live memory use and growth. Auto reconnect accounts waiting to rejoin show up here too.</p><button class="btn primary" type="button" data-goto="play"><svg class="i" data-icon="play"></svg>Go to Play</button></div>
           <div class="runs"><div class="muted runs-h">Recent runs</div><table class="fleet-table"><thead><tr><th>Account</th><th>Ended</th><th>Ran for</th><th>Peak private memory</th><th>How it ended</th></tr></thead><tbody id="runs-body"></tbody></table></div>
         </div>
       </div>
@@ -146,7 +146,6 @@
                 <th data-sort="status">Status</th>
                 <th data-sort="robux">Robux</th>
                 <th data-sort="client">Client</th>
-                <th>Keep-alive</th>
                 <th></th>
               </tr></thead>
               <tbody></tbody>
@@ -161,7 +160,6 @@
         <button class="btn sm" data-act="restart"><svg class="i" data-icon="refresh"></svg>Restart</button>
         <button class="btn sm" data-act="hop"><svg class="i" data-icon="hop"></svg>Server hop</button>
         <span class="sep"></span>
-        <button class="btn sm" data-act="ka-on"><svg class="i" data-icon="shield"></svg>Keep-alive</button>
         <button class="btn sm" data-act="group"><svg class="i" data-icon="tag"></svg>Group</button>
         <button class="btn sm" data-act="more"><svg class="i" data-icon="more"></svg></button>
         <span class="sep"></span>

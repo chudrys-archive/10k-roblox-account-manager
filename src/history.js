@@ -5,7 +5,7 @@ const MAX_PER_ACCOUNT = 80;
 /**
  * Per-account timeline of what happened to an account this session: launches, joined servers,
  * disconnects with Roblox's reason code, restarts, verification requests, identity checks and
- * keep-alive pauses. Kept in memory only, so it starts empty after the manager restarts.
+ * auto reconnect pauses. Kept in memory only, so it starts empty after the manager restarts.
  */
 class History {
   constructor() { this.byAccount = new Map(); }

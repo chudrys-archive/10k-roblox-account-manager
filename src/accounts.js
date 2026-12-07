@@ -212,7 +212,7 @@ class AccountStore extends EventEmitter {
 
   /**
    * Roblox asked this account to verify (captcha / security check). The account is locked out of
-   * launching and keep-alive until the person completes the check in a browser and validates again;
+   * launching and auto reconnect until the person completes the check in a browser and validates again;
    * listeners close its clients. Returns false if it was already flagged.
    */
   markVerification(acc, where) {
@@ -220,13 +220,13 @@ class AccountStore extends EventEmitter {
     acc.keepAlive.pausedForVerify = !!acc.keepAlive.enabled || !!acc.keepAlive.pausedForVerify;
     acc.keepAlive.enabled = false;
     this.setStatus(acc, 'verify', `Roblox asked for verification (${where}). Open the account in the browser, complete the check, then click Validate.`);
-    log.warn(`${acc.username}: needs verification (${where}) - clients closed, keep-alive paused`);
+    log.warn(`${acc.username}: needs verification (${where}) - clients closed, auto reconnect paused`);
     this.save();
     this.emit('verification', acc, where);
     return true;
   }
 
-  /** Verification is done: back to normal, and keep-alive resumes if verification paused it. */
+  /** Verification is done: back to normal, and auto reconnect resumes if verification paused it. */
   clearVerification(acc) {
     if (acc.keepAlive.pausedForVerify) acc.keepAlive.enabled = true;
     delete acc.keepAlive.pausedForVerify;

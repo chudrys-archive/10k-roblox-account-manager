@@ -36,7 +36,7 @@ function preflight({ settings = {}, facts = {} } = {}) {
 
   if (facts.multiInstance === false) add('info', 'single-instance', 'Only one Roblox client can run at a time. Turn on "Allow more than one Roblox client" to run several.');
 
-  if (settings.watchdog && settings.watchdog.enabled === false) add('info', 'watchdog-off', 'Watchdog is paused, so keep-alive accounts will not be relaunched.');
+  if (settings.watchdog && settings.watchdog.enabled === false) add('info', 'watchdog-off', 'Watchdog is paused, so auto reconnect accounts will not be relaunched.');
 
   const order = { error: 0, warn: 1, info: 2 };
   return out.sort((a, b) => order[a.level] - order[b.level]);
