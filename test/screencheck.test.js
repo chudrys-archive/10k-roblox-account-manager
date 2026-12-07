@@ -8,7 +8,7 @@ process.env.IRAM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'iram-sc-'));
 const test = require('node:test');
 const assert = require('node:assert');
 const EventEmitter = require('events');
-const { ScreenCheck, fpDistance, readDialog, trackFrame } = require('../src/screencheck');
+const { ScreenCheck, fpDistance, readDialog, trackFrame, gamePids } = require('../src/screencheck');
 const { Watchdog } = require('../src/watchdog');
 const { DEFAULTS } = require('../src/settings');
 Object.assign(DEFAULTS.watchdog, { enabled: true, rejoin: true, restartOnCrash: true }); // the keep-alive tests run with recovery on (it is off by default since 9.0)
@@ -37,7 +37,7 @@ test('the frozen timer restarts whenever the picture changes', () => {
   assert.equal(trackFrame(tr, flat(90), 62000), 0);
 });
 
-function build({ results, wcfg = {} }) {
+function build({ results, wcfg = {}, netstat = async () => { throw new Error('no netstat in tests'); } }) {
   const w = { ...DEFAULTS.watchdog, enabled: true, rejoin: true, restartOnCrash: true, screenCheckSec: 60, frozenMin: 20, graceSec: 150, ...wcfg };
   const settings = { get: (k) => (k === 'watchdog' ? w : k ? DEFAULTS[k] : DEFAULTS) };
   const acc = { id: 'a1', userId: 1, username: 'alt1', status: 'valid', keepAlive: { enabled: true, target: { type: 'game', placeId: 5 } } };
@@ -49,7 +49,7 @@ function build({ results, wcfg = {} }) {
   launcher.byAccount = () => [...launcher.instances.values()];
   launcher.kill = async (pids, why) => { for (const p of pids) launcher.instances.delete(p); launcher.kills.push(why); };
   const watchdog = new Watchdog({ launcher, accounts, settings });
-  const sc = new ScreenCheck({ launcher, accounts, settings, watchdog, run: async () => results.shift() });
+  const sc = new ScreenCheck({ launcher, accounts, settings, watchdog, run: async () => results.shift(), netstat });
   return { sc, launcher, acc };
 }
 
@@ -122,4 +122,33 @@ test('a client that only just started is not looked at yet', async () => {
   const { sc, launcher } = build({ results: [ok(flat(1), 'Disconnected')] });
   launcher.instances.get(100).startedAt = Date.now() - 30e3;
   assert.deepEqual(await sc.runOnce(), []);
+});
+
+test('gamePids: only sockets open beyond loopback count as a game connection', () => {
+  const txt = ['Active Connections', '  Proto  Local Address          Foreign Address        State           PID',
+    '  UDP    127.0.0.1:56587        *:*                                    4672',
+    '  UDP    0.0.0.0:52881          *:*                                    8692',
+    '  UDP    127.0.0.1:52880        *:*                                    8692'].join('\r\n');
+  assert.deepEqual([...gamePids(txt)], [8692]);
+});
+
+test('a client with no readable log and no game connection for 3 checks is reconnected, even when covered', async () => {
+  const t0 = Date.now();
+  const covered = [{ pid: 100, ok: false, covered: true }];
+  const { sc, launcher } = build({ results: [covered, covered, covered], wcfg: { screenCheckSec: 0 }, netstat: async () => '  UDP    127.0.0.1:1    *:*    100' });
+  launcher.instances.get(100).logMissing = true;
+  assert.deepEqual(await sc.runOnce(t0), []);
+  assert.deepEqual(await sc.runOnce(t0 + 60e3), []);
+  const issues = await sc.runOnce(t0 + 120e3);
+  assert.equal(issues.length, 1);
+  assert.equal(launcher.kills.length, 1);
+});
+
+test('a client with a game connection is never reconnected by the network check', async () => {
+  const t0 = Date.now();
+  const covered = [{ pid: 100, ok: false, covered: true }];
+  const { sc, launcher } = build({ results: [covered, covered, covered, covered], wcfg: { screenCheckSec: 0 }, netstat: async () => '  UDP    0.0.0.0:5    *:*    100' });
+  launcher.instances.get(100).logMissing = true;
+  for (let i = 0; i < 4; i++) await sc.runOnce(t0 + i * 60e3);
+  assert.equal(launcher.kills.length, 0);
 });

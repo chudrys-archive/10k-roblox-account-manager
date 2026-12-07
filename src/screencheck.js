@@ -1,5 +1,5 @@
 'use strict';
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const path = require('path');
 const { logger } = require('./util');
 
@@ -7,6 +7,7 @@ const log = logger('screencheck');
 const SCRIPT = path.join(__dirname, 'screencheck.ps1');
 const SAME_BELOW = 1.0;        // mean difference per fingerprint cell (0..255) under which two frames count as the same picture
 const DIALOG_HITS_NEEDED = 2;  // the same error text must be seen on two checks in a row before a client is restarted
+const OFFLINE_HITS_NEEDED = 3; // a client with no readable log and no game connection on three checks in a row (about 3 min) has dropped
 const MAX_PIDS = 64;
 const RUN_TIMEOUT_MS = 45e3;
 
@@ -43,6 +44,29 @@ function trackFrame(track, fp, now) {
   return now - track.since;
 }
 
+/**
+ * Pure: pids that hold a UDP socket open to the outside (not only on 127.0.0.1), from `netstat -ano` text.
+ * A Roblox client in a server always has one (its game connection, bound to 0.0.0.0); one sitting on a
+ * Disconnected dialog only has loopback sockets left.
+ */
+function gamePids(netstatText) {
+  const out = new Set();
+  for (const line of String(netstatText || '').split(/\r?\n/)) {
+    const m = line.trim().match(/^UDP\s+(\S+)\s+\S+\s+(\d+)$/i);
+    if (!m) continue;
+    const local = m[1];
+    if (/^127\.|^\[::1\]/.test(local)) continue;
+    out.add(Number(m[2]));
+  }
+  return out;
+}
+
+function runNetstat() {
+  return new Promise((resolve, reject) => {
+    execFile('netstat.exe', ['-ano', '-p', 'UDP'], { windowsHide: true, timeout: 15e3, maxBuffer: 8e6 }, (e, out) => (e ? reject(e) : resolve(out)));
+  });
+}
+
 /** Runs the inspector for these pids. Resolves to the parsed array. Nothing it captures is written to disk. */
 function runScript(pids) {
   return new Promise((resolve, reject) => {
@@ -68,12 +92,14 @@ function runScript(pids) {
  * an error dialog. It never stores what it sees: the capture and the OCR run in memory inside screencheck.ps1.
  */
 class ScreenCheck {
-  constructor({ launcher, accounts, settings, watchdog, run = runScript }) {
+  constructor({ launcher, accounts, settings, watchdog, run = runScript, netstat = runNetstat }) {
     this.launcher = launcher;
     this.accounts = accounts;
     this.settings = settings;
     this.watchdog = watchdog;
     this.run = run;
+    this.netstat = netstat;
+    this.offline = new Map(); // pid -> checks in a row with no game connection (clients without a readable log)
     this.tracks = new Map(); // pid -> { fp, since, dialogHits }
     this.timer = null;
     this.busy = false;
@@ -113,8 +139,26 @@ class ScreenCheck {
       for (const pid of [...this.tracks.keys()]) if (!targets.some((t) => t.inst.pid === pid)) this.tracks.delete(pid);
       if (!targets.length) return [];
       if (blindOnly) this.lastBlind = now;
-      const results = await this.run(targets.map((t) => t.inst.pid));
       const issues = [];
+      // Clients whose log cannot be read: no game connection on three checks in a row means the client dropped,
+      // even when its window is covered and cannot be looked at.
+      const blind = targets.filter((t) => t.inst.logMissing || !t.inst.logState);
+      for (const pid of [...this.offline.keys()]) if (!blind.some((t) => t.inst.pid === pid)) this.offline.delete(pid);
+      if (blind.length) {
+        let live = null;
+        try { live = gamePids(await this.netstat()); } catch (e) { log.debug('netstat: ' + e.message); }
+        for (const t of live ? blind : []) {
+          const n = live.has(t.inst.pid) ? 0 : (this.offline.get(t.inst.pid) || 0) + 1;
+          this.offline.set(t.inst.pid, n);
+          if (n < OFFLINE_HITS_NEEDED) continue;
+          this.offline.delete(t.inst.pid);
+          issues.push({ pid: t.inst.pid, kind: 'dialog', detail: 'no game connection (its Roblox log is gone)' });
+          await this.watchdog.screenIssue(t.acc, t.inst, 'dialog', 'no game connection (its Roblox log is gone)');
+        }
+      }
+      const looked = targets.filter((t) => !issues.some((i) => i.pid === t.inst.pid));
+      if (!looked.length) return issues;
+      const results = await this.run(looked.map((t) => t.inst.pid));
       for (const r of results || []) {
         const t = targets.find((x) => x.inst.pid === r.pid);
         if (!t) continue;
@@ -138,4 +182,4 @@ class ScreenCheck {
   }
 }
 
-module.exports = { ScreenCheck, fpDistance, readDialog, trackFrame, runScript, SAME_BELOW, DIALOG_HITS_NEEDED };
+module.exports = { ScreenCheck, fpDistance, readDialog, trackFrame, runScript, gamePids, SAME_BELOW, DIALOG_HITS_NEEDED, OFFLINE_HITS_NEEDED };
