@@ -150,3 +150,13 @@ test('a client that closes is relaunched only while "Relaunch when a client clos
     DEFAULTS.watchdog.restartOnCrash = before;
   }
 });
+
+test('the waiting countdown is rebuilt each tick, not appended to itself', async () => {
+  const { wd } = setup();
+  const s = wd.st('a1');
+  s.msg = 'client exited; relaunching';
+  s.nextAttemptAt = Date.now() + 40e3;
+  for (let i = 0; i < 5; i++) await wd.tick();
+  assert.strictEqual((s.msg.match(/retry in/g) || []).length, 1);
+  assert.match(s.msg, /^client exited; relaunching - retry in \d+s$/);
+});

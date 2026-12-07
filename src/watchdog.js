@@ -311,7 +311,10 @@ class Watchdog extends EventEmitter {
         continue;
       }
       if (s.nextAttemptAt && now < s.nextAttemptAt) {
-        this.setStatus(s, 'waiting', `${s.msg ? s.msg + ' - ' : ''}retry in ${Math.ceil((s.nextAttemptAt - now) / 1000)}s`);
+        // the reason stays as it was; only the countdown is rebuilt (it used to be appended to itself every tick)
+        const why = String(s.msg || '').replace(/(?: - )?retry in \d+s.*$/, '');
+        s.msg = why;
+        this.setStatus(s, 'waiting', `${why ? why + ' - ' : ''}retry in ${Math.ceil((s.nextAttemptAt - now) / 1000)}s`);
         continue;
       }
       s.launches = s.launches.filter((t) => now - t < 3600e3);
