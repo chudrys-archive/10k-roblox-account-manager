@@ -534,7 +534,7 @@ function renderFleet() {
     const er = S.lastErrors && S.lastErrors[i.accountId];
     const cls = STATE_CLASS[i.state] || '';
     const rate = g.mbPerMin == null ? '<span class="muted">measuring</span>' : `${g.mbPerMin >= 0 ? '+' : ''}${g.mbPerMin.toFixed(0)} MB/min`;
-    rows.push(`<tr data-acc="${esc(i.accountId)}"><td><b>${esc(nm(i.accountId))}</b></td>` +
+    rows.push(`<tr data-acc="${esc(i.accountId)}"><td class="fl-name">${esc(nm(i.accountId))}</td>` +
       `<td><span class="st ${cls}"><span class="dot ${cls}"></span>${esc(i.stateLabel || i.state || '')}</span></td>` +
       `<td class="num">${fmtDur(now - i.startedAt)}</td><td class="num">${fmtGB(i.privMB)}</td>` +
       cpuCell(i) +
@@ -548,7 +548,7 @@ function renderFleet() {
     const cls = WATCH_CLASS[ws] || 'warn';
     const ev = S.lastEvents && S.lastEvents[a.id];
     const er = S.lastErrors && S.lastErrors[a.id];
-    rows.push(`<tr data-acc="${esc(a.id)}"><td><b>${esc(nameOf(a))}</b></td>` +
+    rows.push(`<tr data-acc="${esc(a.id)}"><td class="fl-name">${esc(nameOf(a))}</td>` +
       `<td><span class="st ${cls}"><span class="dot ${cls}"></span>${esc(ws === 'waiting' || !ws ? 'reconnecting soon' : ws === 'launching' ? 'reconnecting' : ws)}</span></td>` +
       `<td class="num muted">\u2014</td><td class="num muted">\u2014</td><td class="num muted">\u2014</td><td class="num muted">\u2014</td><td></td>` +
       `<td class="ev" title="${esc(ev ? ev.msg : '')}">${ev ? `${esc(fmtAgo(ev.t))} \u00b7 ${esc(ev.msg)}` : '<span class="muted">\u2014</span>'}</td>` + errCell(er) + '</tr>');
@@ -684,7 +684,7 @@ function renderTable() {
     return `<tr data-id="${a.id}" class="${selected.has(a.id) ? 'sel' : ''}" ${draggable ? 'draggable="true"' : ''}>
       <td><input type="checkbox" class="cb" data-check ${selected.has(a.id) ? 'checked' : ''}></td>
       <td><div class="acc"><div class="avatar">${a.avatarUrl ? `<img src="${esc(a.avatarUrl)}" alt="" loading="lazy">` : `<div class="ph">${initials}</div>`}<span class="st ${inst ? 'on' : queued ? 'busy' : ''}"></span></div>
-        <div style="min-width:0"><div class="nm">${esc(nameOf(a))}${a.main ? ' <span class="main-tag" title="Your Main account: left out of select-all, Close all and scheduled restarts">MAIN</span>' : ''}${a.perf ? ' <span class="perf-tag" title="Has its own FPS / graphics / window size">custom perf</span>' : ''}</div><div class="meta">${esc(a.alias ? a.username : a.displayName)} · ${a.userId}${a.description ? ' · ' + esc(a.description) : ''}</div></div></div></td>
+        <div style="min-width:0"><div class="nm">${esc(nameOf(a))}${a.main ? ' <span class="main-tag" title="Your Main account: left out of select-all, Close all and scheduled restarts">Main</span>' : ''}${a.perf ? ' <span class="perf-tag" title="Has its own FPS / graphics / window size">custom perf</span>' : ''}</div><div class="meta">${esc(a.alias ? a.username : a.displayName)} · ${a.userId}${a.description ? ' · ' + esc(a.description) : ''}</div></div></div></td>
       <td><span class="tag">${esc(a.group)}</span></td>
       <td><span class="badge ${esc(a.status)}" title="${esc(a.statusMsg || 'checked ' + fmtAgo(a.lastValidatedAt))}">${esc(a.status === 'invalid' ? 'Login needed' : a.status === 'verify' ? 'Needs verification' : a.status === 'valid' ? 'Signed in' : a.status === 'banned' ? 'Banned' : a.status)}</span></td>
       <td>${fmtNum(a.robux)}</td>
@@ -2407,23 +2407,21 @@ function renderHome() {
   requestAnimationFrame(() => { const p = $('#home-bar .pills'); if (p && typeof placePill === 'function') placePill(p); });
   $('#home-empty').classList.toggle('hidden', n > 0);
   $('#home-cards').classList.toggle('compact', homeCompact);
-  const memTotal = (S.pc && S.pc.ramGB ? S.pc.ramGB * 1024 : 16384);
   setHtml('#home-cards', insts.map((i) => {
     const a = accById(i.accountId); if (!a) return '';
     const dis = i.log && i.log.disconnectedAt;
     const tone = dis || i.hung ? 'err' : i.log && !i.log.inGame ? 'warn' : 'ok';
     const cap = a.perf && Number(a.perf.fpsCap) > 0 ? a.perf.fpsCap : Number(S.settings.fpsCap) > 0 ? S.settings.fpsCap : 0;
     const mb = i.privMB || i.memMB || 0;
-    const memPct = Math.min(100, (mb / Math.max(1, memTotal / Math.max(4, insts.length))) * 100);
-    const cpuPct = i.cpuPct == null ? 0 : Math.min(100, i.cpuPct * 4);
+    const state = dis ? 'Disconnected' : i.hung ? 'Not responding' : tone === 'warn' ? 'Loading' : 'In game';
+    const place = placeName(i.target && i.target.label) || 'In game';
+    const meta = [cap ? `${cap} FPS cap` : '', i.muted ? 'Muted' : ''].filter(Boolean).join(' \u00b7 ');
     return `<div class="hcard ${tone}" data-id="${esc(a.id)}">
-      <div class="hc-top">${avatarOf(a)}<div class="hc-name"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">MAIN</span>' : ''}</b>
-        <span class="muted" title="${esc(placeName(i.target && i.target.label) || 'In game')}">${fmtDur(Date.now() - i.startedAt)} \u00b7 ${esc(placeName(i.target && i.target.label) || 'In game')}</span></div><span class="dot ${tone}" title="${tone === 'ok' ? 'In game' : tone === 'warn' ? 'Not in a game' : 'Needs a look'}"></span></div>
-      <div class="hc-tags">${cap ? `<span class="hc-tag">Max ${cap} FPS</span>` : ''}${a.keepAlive.enabled && relaunchOn ? '<span class="hc-tag">Auto reconnect</span>' : ''}${dis ? '<span class="hc-tag err">Disconnected</span>' : ''}${i.hung ? '<span class="hc-tag err">Not responding</span>' : ''}${i.muted ? '<span class="hc-tag">Muted</span>' : ''}</div>
-      <div class="hc-meters"><span>CPU</span><span class="meter"><span style="width:${cpuPct}%"></span></span><b${i.cpuHidden ? ' title="Windows does not report this client\'s CPU time"' : ''}>${i.cpuPct == null ? '\u2013' : i.cpuPct.toFixed(1) + '%'}</b>
-        <span>Memory</span><span class="meter"><span style="width:${memPct}%"></span></span><b>${mb ? Math.round(mb) + ' MB' : '?'}</b></div>
+      <div class="hc-top">${avatarOf(a)}<div class="hc-name"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">Main</span>' : ''}</b>
+        <span class="muted" title="${esc(place)}">${esc(place)}</span></div><span class="hc-state ${tone}"><i class="dot ${tone}"></i>${state}</span></div>
+      <div class="hc-figs"><div><span>Uptime</span><b>${fmtDur(Date.now() - i.startedAt)}</b></div><div><span>Memory</span><b>${mb ? Math.round(mb).toLocaleString() + ' MB' : '\u2013'}</b></div><div><span>CPU</span><b${i.cpuHidden ? ' title="Windows does not report this client\'s CPU time"' : ''}>${i.cpuPct == null ? '\u2013' : i.cpuPct.toFixed(1) + '%'}</b></div></div>
       ${sparkArea(i.growth && i.growth.spark, i.growth && i.growth.trend)}
-      <div class="hc-act"><button class="btn sm" data-hact="focus">${icon('eye')}Show</button><button class="btn sm" data-hact="minimize">${icon('min')}Minimize</button><button class="btn sm icon hc-stop" data-hact="stop" title="Stop this client">${icon('stop')}</button></div>
+      <div class="hc-foot"><span class="hc-meta">${esc(meta)}</span><div class="hc-act"><button class="btn sm ghost" data-hact="focus" title="Bring this window to the front">${icon('eye')}Show</button><button class="btn sm ghost icon" data-hact="minimize" title="Minimize">${icon('min')}</button><button class="btn sm ghost icon hc-stop" data-hact="stop" title="Stop this client">${icon('stop')}</button></div></div>
     </div>`;
   }).join(''));
 }
@@ -2471,7 +2469,7 @@ function renderPlay() {
   $('#play-all').textContent = list.length && list.every((a) => selected.has(a.id)) ? 'Clear' : 'Select all';
   setHtml('#pick-grid', list.length ? list.map((a) => {
     const [txt, tone] = playState(a);
-    return `<button type="button" class="pick ${selected.has(a.id) ? 'on' : ''}" data-id="${esc(a.id)}"><span class="pk-cb"></span>${avatarOf(a)}<span class="pk-t"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">MAIN</span>' : ''}</b><small class="${tone}">${esc(txt)}</small></span></button>`;
+    return `<button type="button" class="pick ${selected.has(a.id) ? 'on' : ''}" data-id="${esc(a.id)}"><span class="pk-cb"></span>${avatarOf(a)}<span class="pk-t"><b>${esc(nameOf(a))}${a.main ? ' <span class="main-tag">Main</span>' : ''}</b><small class="${tone}">${esc(txt)}</small></span></button>`;
   }).join('') : `<div class="muted small" style="grid-column:1/-1;padding:16px 4px">${S.accounts.length ? 'No account matches.' : 'No accounts yet. Add one on the Accounts page.'}</div>`);
 }
 $('#play-filter').addEventListener('input', (e) => { playFilter = e.target.value; renderPlay(); });

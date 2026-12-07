@@ -764,11 +764,13 @@ function applyAccentHex() {
   if (!look.get('accentV5', '')) { if ((look.get('accentHex', '') || '').toLowerCase() === '#0a0a0b') look.set('accentHex', ''); look.set('accentV5', '1'); }
   const hex = look.get('accentHex', '') || DEFAULT_ACCENT;
   const rgb = hexToRgb(hex);
-  if (!rgb) { ['--accent', '--accent-text', '--on-accent', '--accent-soft'].forEach((p) => de.style.removeProperty(p)); de.removeAttribute('data-accent-dark'); return; }
+  if (!rgb) { ['--accent', '--accent-text', '--on-accent', '--accent-soft'].forEach((p) => de.style.removeProperty(p)); de.removeAttribute('data-accent-dark'); de.removeAttribute('data-accent-light'); return; }
   const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
   de.removeAttribute('data-accent');
   // a very dark colour needs a light outline and light lines on the dark theme (style.css: [data-accent-dark])
   if (lum < 0.18) de.setAttribute('data-accent-dark', ''); else de.removeAttribute('data-accent-dark');
+  // a very light colour on the light theme would vanish: the light theme then uses ink for it (style.css: [data-accent-light])
+  if (lum > 0.82) de.setAttribute('data-accent-light', ''); else de.removeAttribute('data-accent-light');
   de.style.setProperty('--accent', hex);
   de.style.setProperty('--accent-text', hex);
   de.style.setProperty('--on-accent', lum > 0.6 ? '#0a0a0b' : '#ffffff');
