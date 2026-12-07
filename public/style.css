@@ -1207,3 +1207,11 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
 /* 9.0.5: one keep-alive button that shows its state */
 .ka-btn { transition: background var(--t, .2s) ease, border-color var(--t, .2s) ease, color var(--t, .2s) ease; }
 .ka-btn.on { border-color: color-mix(in srgb, var(--ok, #4ade80) 55%, transparent); color: var(--ok, #4ade80); background: color-mix(in srgb, var(--ok, #4ade80) 10%, transparent); }
+/* 9.0.8: smoother details. Rows that a search brings back ease in; the selection bar glides with the page's easing. */
+@keyframes rowIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+#settings-form.filtering .row:not(.hidden), #settings-form.filtering .set-sec:not(.hidden) { animation: rowIn var(--t) var(--ease-out) both; }
+.selbar { transition: transform var(--t-slow) var(--ease-out), opacity var(--t) var(--ease-out); opacity: 0; }
+.selbar.show { opacity: 1; }
+#acc-table tbody tr { transition: background-color var(--t-fast) var(--ease-out); }
+#srv-table tbody tr { animation: rowIn var(--t) var(--ease-out) both; }
+:root[data-motion="off"] #settings-form .row, :root[data-motion="off"] #settings-form .set-sec, :root[data-motion="off"] #srv-table tbody tr { animation: none !important; }
