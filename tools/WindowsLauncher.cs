@@ -110,6 +110,16 @@ internal static class WindowsLauncher
                 IOException copyErr = null;
                 try { File.Copy(currentExe, installedExe, overwrite: true); }
                 catch (IOException ex) { copyErr = ex; }
+                if (copyErr != null && !isInstalledCopy && instanceAlive)
+                {
+                    // An older version is running. Offer to close it (its Roblox clients keep running) and update in place.
+                    var lockFile = Path.Combine(earlyDataDir, "manager.lock");
+                    if (MessageBox.Show("10k's Account Manager is open. Close it and update now?\n\nYour Roblox clients keep running.",
+                            FriendlyName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                        return 0;
+                    QuitRunningManager(lockFile);
+                    instanceAlive = IsManagerAlive(lockFile);
+                }
                 if (copyErr != null && !isInstalledCopy && !instanceAlive)
                 {
                     // The manager is not running, so whatever still holds the installed exe is a leftover window or tray
@@ -610,6 +620,33 @@ internal static class WindowsLauncher
     }
     // True when manager.lock names a PID that is still running. A live instance
     // runs from its own runtime folder, so that folder must not be deleted.
+    /** Asks the running manager to quit (clients stay open) and waits up to 20 s for it to end. */
+    private static void QuitRunningManager(string lockPath)
+    {
+        try
+        {
+            var text = File.ReadAllText(lockPath);
+            var pid = Regex.Match(text, "\"pid\"\\s*:\\s*(\\d+)");
+            var port = Regex.Match(text, "\"port\"\\s*:\\s*(\\d+)");
+            var token = Regex.Match(text, "\"token\"\\s*:\\s*\"([a-f0-9]+)\"");
+            if (!pid.Success || !port.Success || !token.Success) return;
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port.Groups[1].Value + "/ui/quit");
+                req.Method = "POST";
+                req.ContentType = "application/json";
+                req.Headers.Add("Cookie", "iram_t=" + token.Groups[1].Value);
+                req.Timeout = 5000;
+                var body = Encoding.UTF8.GetBytes("{\"closeClients\":false}");
+                using (var st = req.GetRequestStream()) st.Write(body, 0, body.Length);
+                using (req.GetResponse()) { }
+            }
+            catch { }
+            try { Process.GetProcessById(int.Parse(pid.Groups[1].Value)).WaitForExit(20000); } catch { }
+        }
+        catch { }
+    }
+
     private static bool IsManagerAlive(string lockPath)
     {
         try
