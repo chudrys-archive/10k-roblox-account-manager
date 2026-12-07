@@ -71,6 +71,8 @@ const CORNERS = [['square', 'Square'], ['soft', 'Soft'], ['default', 'Default'],
 const DENSITY = [['detailed', 'Detailed'], ['compact', 'Compact']];
 const WATCH = [[0, 'Off'], [6, '6 h'], [12, '12 h'], [24, '24 h']];
 const MOTION = [['on', 'On'], ['reduced', 'Reduced'], ['off', 'Off']];
+const START_AS = [['normal', 'Normal'], ['tiny', 'Tiny'], ['hidden', 'Hidden']];
+function startAsNow(st) { return st.minimizeOnLaunch ? 'hidden' : Number(st.windowWidth) > 0 ? 'tiny' : 'normal'; }
 
 function rowsSchema() {
   const st = S.settings;
@@ -78,59 +80,53 @@ function rowsSchema() {
   return [
     { area: 'Performance', icon: 'gauge', secs: [
       { id: 'presets', title: 'Presets', custom: presetsBlock },
-      { id: 'thispc', title: 'For this PC', custom: measureBlock },
-      { id: 'finetune', title: 'Fine-tune', rows: [
+      { id: 'graphics', title: 'Graphics', rows: [
         { id: 'fps', t: 'FPS cap', d: 'The most frames per second each client draws. Lower uses less of your PC.', goals: ['more'], ...toggleNum('fpsCap', 30, 'FPS', { min: 1, max: 240 }),
           note: perAccCaps.length ? `These accounts use their own cap instead, set on each account: ${perAccCaps.join(', ')}` : '' },
-        { id: 'lowgfx', t: 'Lowest graphics', d: 'Pins Roblox\'s graphics quality to 1 for every client. Saves a lot of GPU and CPU with many clients.', goals: ['more'], c: 'toggle', get: () => Number(st.graphicsLevel) === 1, set: (v) => ({ graphicsLevel: v ? 1 : 0 }) },
-        { id: 'lighter', t: 'Lighter rendering', d: 'Turns on the graphics flags below. Uses much less GPU memory.', more: 'Each flag is written to Roblox\'s ClientAppSettings.json just before a client starts. Roblox only honours flags on its allowlist and ignores the rest.', goals: ['more', 'memory'], c: 'toggle', k: 'gfx.lighter' },
-        { id: 'msaa', t: 'Anti-aliasing (MSAA)', d: 'Lower is faster, but edges look jagged.', goals: ['more'], c: 'select', k: 'gfx.msaa', opts: [['default', 'Roblox default'], ['1', 'x1 (off)'], ['2', 'x2'], ['4', 'x4'], ['8', 'x8']], dep: 'gfx.lighter' },
-        { id: 'texture', t: 'Texture quality', d: 'Lowest uses the least GPU memory.', goals: ['memory'], c: 'select', k: 'gfx.texture', opts: [['default', 'Roblox default'], ['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], dep: 'gfx.lighter' },
-        { sub: 'Strip visuals' },
-        { id: 'graysky', t: 'Gray sky', d: 'Replaces the skybox with flat gray.', goals: ['more'], c: 'toggle', k: 'gfx.graySky', dep: 'gfx.lighter' },
-        { id: 'nograss', t: 'No grass', d: 'Removes rendered grass.', goals: ['more'], c: 'toggle', k: 'gfx.noGrass', dep: 'gfx.lighter' },
-        { id: 'lowq', t: 'Lowest render quality', d: 'Forces Roblox\'s lowest internal quality level.', goals: ['more'], c: 'toggle', k: 'gfx.lowestQuality', dep: 'gfx.lighter' },
-        { id: 'pauselight', t: 'Pause lighting updates', d: 'Stops Roblox updating its voxel lighting, so lighting can look wrong.', goals: ['more'], c: 'toggle', k: 'gfx.pauseLighting', dep: 'gfx.lighter' },
-        { id: 'fflags', t: 'Custom FFlags', d: 'Your own FastFlags, written to Roblox as each client starts.', more: 'JSON, for example {"FIntDebugForceMSAASamples": 1}. They are merged over everything above. Roblox ignores flags that are not on its allowlist.', c: 'custom',
-          html: () => ctl.btn(`${icon('edit')}Edit`, 'data-act="fflags"') + (st.customFFlags ? '<span class="tag on">set</span>' : '') },
-        { sub: 'When a client starts' },
-        { id: 'minlaunch', t: 'Minimize on launch', d: 'Each client minimizes once it reaches a game, without stealing your focus.', goals: ['more'], c: 'toggle', k: 'minimizeOnLaunch' },
-        { id: 'tiny', t: 'Start clients tiny', al: 'window size small windows', d: 'Each new client goes to a 320 by 240 window once it opens (type "window 400x300" for another size). Clients you maximize keep their size.', goals: ['more', 'memory'], c: 'toggle', get: () => Number(st.windowWidth) > 0,
-          parse: (v) => { const m = /^(\d{2,4})\s*[x×*]\s*(\d{2,4})$/.exec(v); if (!m) return null; const w = Math.min(3840, Math.max(160, +m[1])); const h = Math.min(2160, Math.max(120, +m[2])); return { value: { w, h }, show: `${w} × ${h}` }; },
-          set: (v) => (v && typeof v === 'object' ? { windowWidth: v.w, windowHeight: v.h } : { windowWidth: v ? 320 : 0, windowHeight: v ? 240 : 0 }) },
-        { id: 'mute', t: 'Mute clients on launch', d: 'Each client is muted. Unmute one in the Windows volume mixer, or from its menu.', c: 'toggle', get: () => st.muteMode !== 'none', parse: (v) => (v === 'all' ? { value: true, show: 'on' } : null), set: (v) => ({ muteMode: v ? 'all' : 'none' }) },
+        // one switch for every graphics saving: quality 1, the lighter-rendering flags, no MSAA, lowest textures, gray sky, no grass...
+        { id: 'lowgfx', t: 'Lowest graphics', al: 'graphics lighter rendering textures msaa grass sky lighting quality', d: 'Every graphics saving at once: lowest quality and textures, no anti-aliasing, no grass, gray sky. Saves a lot of GPU and memory.', goals: ['more', 'memory'], c: 'toggle',
+          get: () => Number(st.graphicsLevel) === 1 && !!(st.gfx && st.gfx.lighter),
+          set: (v) => ({ graphicsLevel: v ? 1 : 0, gfx: v ? { lighter: true, msaa: '1', texture: 'lowest', graySky: true, noGrass: true, lowestQuality: true, pauseLighting: true } : { lighter: false } }) },
       ] },
-      { id: 'cpumem', title: 'CPU and memory', rows: [
-        { id: 'adaptive', t: 'Adaptive limits', d: 'Caps the CPU of clients that aren\'t in front.', more: 'Windows enforces it with a job object: each client in the background may use at most this share of the whole PC. The client you are looking at, and clients that are still loading, are left alone.', goals: ['more'], ...toggleNum('cpuCapPct', 7, '% of PC', { min: 2, max: 50 }) },
-        { id: 'fair', t: 'Fair CPU cap', d: 'Each client\'s cap shrinks as more run, so together they never take more than 90% of the PC.', goals: ['more'], c: 'toggle', k: 'cpuFair' },
-        { id: 'spread', t: 'Spread clients over CPU cores', d: 'Each client gets its own pair of cores, in turn, so they stop fighting over the same ones.', goals: ['more'], c: 'toggle', k: 'spreadCores' },
-        { id: 'trim', t: 'Trim memory every', d: 'Pages client memory out on a schedule, one client at a time.', goals: ['memory'], ...toggleNum('trimMemoryMin', 10, 'min', { min: 0.5, max: 120, step: 0.5 }) },
-        { id: 'throttle', t: 'Throttle on high memory', d: 'Nudges each client\'s memory toward this size once it has loaded (3 min after launch). Roblox needs about 1.3 GB to load, so the lowest value is 1536 MB.', goals: ['memory'], ...toggleNum('workingSetCapMB', 2048, 'MB', { min: 1536, max: 8192, w: 84 }) },
+      { id: 'clients', title: 'Clients', rows: [
+        // how each client starts: one choice instead of separate tiny / minimize / mute switches
+        { id: 'startas', t: 'Start clients', al: 'tiny small window minimize minimized mute muted launch', d: 'Tiny and Hidden clients are also muted. Type "window 400x300" for another tiny size.', goals: ['more', 'memory'], c: 'custom',
+          ...pickBy('startas', START_AS), now: () => startAsNow(S.settings), html: () => ctl.pills('startas', START_AS, startAsNow(st)),
+          pick: (v) => (v === 'tiny' ? { windowWidth: Number(st.windowWidth) > 0 ? st.windowWidth : 320, windowHeight: Number(st.windowHeight) > 0 ? st.windowHeight : 240, minimizeOnLaunch: false, muteMode: 'all' }
+            : v === 'hidden' ? { windowWidth: 0, windowHeight: 0, minimizeOnLaunch: true, muteMode: 'all' }
+              : { windowWidth: 0, windowHeight: 0, minimizeOnLaunch: false, muteMode: 'none' }) },
+        { id: 'tiny', t: 'Tiny window size', hidden: true, al: 'window size', c: 'toggle', get: () => Number(st.windowWidth) > 0,
+          parse: (v) => { const m = /^(\d{2,4})\s*[x×*]\s*(\d{2,4})$/.exec(v); if (!m) return null; const w = Math.min(3840, Math.max(160, +m[1])); const h = Math.min(2160, Math.max(120, +m[2])); return { value: { w, h }, show: `${w} × ${h}` }; },
+          set: (v) => (v && typeof v === 'object' ? { windowWidth: v.w, windowHeight: v.h, minimizeOnLaunch: false } : { windowWidth: v ? 320 : 0, windowHeight: v ? 240 : 0 }) },
+        // memory: the schedule trim and the soft ceiling always go together
+        { id: 'memlow', t: 'Keep memory low', al: 'trim memory throttle ram working set', d: 'Frees each client\'s idle memory every 5 minutes and keeps loaded clients near 1.5 GB.', goals: ['memory'], c: 'toggle',
+          get: () => Number(st.trimMemoryMin) > 0 && Number(st.workingSetCapMB) > 0,
+          set: (v) => (v ? { trimMemoryMin: 5, workingSetCapMB: 1536 } : { trimMemoryMin: 0, workingSetCapMB: 0 }) },
+        { id: 'spread', t: 'Spread clients over CPU cores', al: 'cpu cores affinity', d: 'Each client gets its own pair of cores, so they stop fighting over the same ones.', goals: ['more'], c: 'toggle', k: 'spreadCores' },
       ] },
     ] },
     { area: 'Launching', icon: 'play', secs: [
-      { id: 'starting', title: 'Starting', rows: [
-        { id: 'multi', t: 'Multi-instance', d: 'One client per account, side by side.', goals: ['more'], c: 'toggle', k: 'multiInstance' },
-        { id: 'signin', t: 'Protect each client\'s sign-in', d: 'Waits for each client to finish signing in before the next one starts. Stops error 773 and verification prompts.', goals: ['safe'], c: 'toggle', k: 'protectSignIn' },
-        { id: 'delay', t: 'Launch delay', d: 'Gap between one launch and the next.', c: 'num', k: 'launchDelaySec', unit: 's', opts: { min: 0, max: 120 } },
-        { id: 'mainout', t: 'Keep MAIN out of select-all', d: 'Select all on Play leaves your Main account out.', goals: ['safe'], c: 'toggle', k: 'mainOutOfSelectAll' },
+      { id: 'starting', title: 'Starting and stopping', rows: [
+        { id: 'multi', t: 'Multi-instance', hidden: true, c: 'toggle', k: 'multiInstance' },
+        { id: 'signin', t: 'Protect each client\'s sign-in', hidden: true, c: 'toggle', k: 'protectSignIn' },
+        { id: 'mainout', t: 'Keep MAIN out of select-all', hidden: true, c: 'toggle', k: 'mainOutOfSelectAll' },
+        { id: 'delay', t: 'Gap between launches', al: 'launch delay', d: 'Each client finishes signing in first, then the next one waits this long. Stops error 773 and verification prompts.', c: 'num', k: 'launchDelaySec', unit: 's', opts: { min: 0, max: 120 } },
+        { id: 'panic', t: 'Panic hotkey', d: 'Stops every client, from any app.', goals: ['safe'], c: 'hotkey', k: 'tray.hotkeyCloseAll' },
       ] },
       { id: 'recovery', title: 'Recovery', rows: [
-        { id: 'reconnect', t: 'Auto reconnect', al: 'autoreconnect reconnect rejoin relaunch keepalive keep alive crash', d: 'When an account drops (kicked, disconnected, crashed, frozen or closed), it comes back into the same game.', more: 'Press Stop in the manager to close a client for good. A running client is never restarted because Roblox says it is not in a game.', goals: ['ingame'], c: 'toggle',
-          get: () => !!(st.watchdog.rejoin || st.watchdog.restartOnCrash), set: (v) => ({ watchdog: { rejoin: v, restartOnCrash: v } }) },
-        { id: 'giveup', t: 'Rest after', al: 'give up breaker', d: 'An account that drops this often rests until the time is up, then comes back by itself. Keeps Roblox from asking it to verify.', goals: ['ingame', 'safe'], c: 'custom',
-          html: () => `${ctl.num('giveup.n', st.watchdog.breakerDisconnects, '', { min: 0, max: 50, w: 58 })}<span class="mid">tries in</span>${ctl.num('giveup.m', st.watchdog.breakerWindowMin, 'min', { min: 5, max: 1440, w: 64 })}` },
-        { id: 'afk', t: 'Anti-AFK', d: 'Keeps idle clients from being kicked after 20 minutes.', more: 'Waits until you pause your own typing, then sends the input below to each client in turn.', goals: ['ingame'], c: 'toggle', k: 'antiAfk.enabled',
+        { id: 'reconnect', t: 'Auto reconnect', al: 'autoreconnect reconnect rejoin relaunch keepalive keep alive crash rest give up', d: 'When an account drops (kicked, disconnected, crashed, frozen or closed), it comes back into the same game. One that keeps dropping rests first, so Roblox does not ask it to verify.', more: 'Press Stop in the manager to close a client for good.', goals: ['ingame'], c: 'toggle',
+          get: () => !!(st.watchdog.rejoin || st.watchdog.restartOnCrash), set: (v) => ({ watchdog: { rejoin: v, restartOnCrash: v } }),
+          extra: () => `<div class="row-extra"><span class="mid">Rest after</span>${ctl.num('giveup.n', st.watchdog.breakerDisconnects, '', { min: 0, max: 50, w: 58 })}<span class="mid">drops in</span>${ctl.num('giveup.m', st.watchdog.breakerWindowMin, 'min', { min: 5, max: 1440, w: 64 })}</div>` },
+        { id: 'afk', t: 'Anti-AFK', d: 'Keeps idle clients from being kicked after 20 minutes, by jumping now and then.', more: 'Waits until you pause your own typing, then nudges each client in turn.', goals: ['ingame'], c: 'toggle', k: 'antiAfk.enabled',
           // "afk 15" turns it on and sets the interval
           parse: (v) => { const m = /^(\d{1,2})\s*(m|min|mins|minutes)?$/.exec(v); if (!m) return null; const n = Math.min(16, Math.max(1, +m[1])); return { value: n, show: `on, every ${n} min${n !== +m[1] ? " (limit)" : ""}` }; },
           set: (v) => ({ antiAfk: typeof v === 'number' ? { enabled: true, intervalMin: v } : { enabled: !!v } }),
-          extra: () => `<div class="row-extra">${ctl.pills('afk.action', [['space', 'Jump'], ['wasd', 'Step'], ['rightclick', 'Camera']], st.antiAfk.action === 'key' ? 'space' : st.antiAfk.action)}<span class="mid">every</span>${ctl.num('afk.every', st.antiAfk.intervalMin, 'min', { min: 1, max: 16, w: 58 })}</div>` },
-      ] },
-      { id: 'stopping', title: 'Stopping', rows: [
-        { id: 'panic', t: 'Panic hotkey', d: 'Stops every client, from any app.', goals: ['safe'], c: 'hotkey', k: 'tray.hotkeyCloseAll' },
+          extra: () => `<div class="row-extra"><span class="mid">every</span>${ctl.num('afk.every', st.antiAfk.intervalMin, 'min', { min: 1, max: 16, w: 58 })}</div>` },
       ] },
       { id: 'roblox', title: 'Roblox client', rows: [
         { id: 'robloxpath', t: 'Roblox', d: S.roblox && S.roblox.path ? S.roblox.path : 'Not found yet. Leave the box empty to find it by itself (Bloxstrap and Fishstrap work too).', mono: !!(S.roblox && S.roblox.path), c: 'text', k: 'robloxPath', ph: 'Find it by itself', w: 300 },
+        { id: 'fflags', t: 'Custom FFlags', d: 'Your own FastFlags, written to Roblox as each client starts.', more: 'JSON, for example {"FIntDebugForceMSAASamples": 1}. They are merged over the graphics settings. Roblox ignores flags that are not on its allowlist.', c: 'custom',
+          html: () => ctl.btn(`${icon('edit')}Edit`, 'data-act="fflags"') + (st.customFFlags ? '<span class="tag on">set</span>' : '') },
         { id: 'autoupdate', t: 'Update Roblox automatically', d: 'Off keeps the version you have: clients start directly and Roblox\'s updater is held back. Roblox may refuse old versions (error 280).', c: 'toggle', get: () => !st.neverUpdateRoblox, set: (v) => ({ neverUpdateRoblox: !v }) },
       ] },
       { id: 'executor', title: 'Executor watch', custom: executorBlock },
@@ -225,10 +221,8 @@ function presetsBlock() {
       <span class="pc-hl">${hl.slice(0, 3).map((h) => `<span>${esc(h)}</span>`).join('')}${hl.length > 3 ? `<span class="muted">+${hl.length - 3}</span>` : ''}</span>
     </button>`;
   }).join('');
-  const pc = S.pc ? `This PC: ${S.pc.cores} cores, ${S.pc.ramGB} GB RAM${S.pc.cpu ? ' \u00b7 ' + esc(S.pc.cpu) : ''}` : '';
-  return `<p class="set-lead">Pick how hard the manager works your PC. Hover a card to see what would change before anything is applied.</p>
+  return `<p class="set-lead">Pick one to start from. "Room for" is a rough count for this PC.</p>
     <div class="pcards">${cards}</div>
-    <div class="set-fine">${pc}${pc ? '<br>' : ''}Rough numbers from this PC's memory; the game changes them. Measure below for real ones.</div>
     <div class="set-fine" id="preset-preview"></div>`;
 }
 
@@ -347,7 +341,7 @@ function buildSettings() {
   const presetName = S.presets && S.presets.list ? (S.presets.list.find((p) => p.id === S.presets.current) || {}).name : '';
   $('#settings-form').innerHTML = schema.map((a) => `<section class="set-area" id="area-${a.area.toLowerCase()}" data-area="${esc(a.area)}">
       <h2>${esc(a.area)}${a.area === 'Performance' ? `<span class="pstate"><i></i>${esc(presetName || 'Your own mix')}</span>` : ''}</h2>
-      ${a.secs.map((s) => `<div class="set-sec" id="sec-${s.id}"><h3>${esc(s.title)}</h3>${s.custom ? `<div class="sec-custom">${s.custom()}</div>` : `<div class="rows">${s.rows.map(rowHtml).join('')}</div>`}</div>`).join('')}
+      ${a.secs.map((s) => `<div class="set-sec" id="sec-${s.id}"><h3>${esc(s.title)}</h3>${s.custom ? `<div class="sec-custom">${s.custom()}</div>` : `<div class="rows">${s.rows.filter((r) => !r.hidden).map(rowHtml).join('')}</div>`}</div>`).join('')}
     </section>`).join('') + '<div class="no-results" hidden></div><div class="set-end"></div>';
   hydrateIcons($('#settings-form'));
   SET.built = true;
@@ -388,6 +382,7 @@ function paintSettings(all = false) {
     if (!row) continue;
     const v = rowValue(r);
     if (r.dep) row.classList.toggle('dim', !gp(r.dep));
+    if (r.now) { const pl = $(`[data-c="${r.id}"]`, row); const v = r.now(); if (pl && !$(`button.on[data-v="${v}"]`, pl)) pickPill(pl, v); continue; }
     if (r.c === 'toggle') { const i = $(`input[data-c="${r.id}"]`, row); if (i) i.checked = !!v; }
     else if (r.c === 'select' || r.c === 'num' || r.c === 'text' || r.c === 'hotkey') {
       const i = $(`[data-c="${r.id}"]`, row);
@@ -600,6 +595,7 @@ function onPill(id, v, b) {
   if (id === 'afk.action') { saveSetting({ antiAfk: { action: v } }); pickPill(p, v); return; }
   if (id === 'vault.mode') { if ((v === 'scrypt') !== (S.vaultMode === 'scrypt')) run(() => changeVaultMode(v)); return; }
   const r = ROWS.get(id);
+  if (r && r.pick) { const patch = r.pick(v); if (patch) saveSetting(patch); pickPill(p, v); return; }
   if (r && r.k) { saveSetting(nested(r.k, isNaN(Number(v)) ? v : Number(v))); pickPill(p, v); }
 }
 
