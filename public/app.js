@@ -1111,6 +1111,7 @@ $('#favs').addEventListener('click', (e) => run(async () => {
 bind($('#btn-fav-add'), async () => {
   const { input, jobId } = launchInput();
   if (!input) throw new Error('Enter a game first');
+  if ((S.settings.favorites || []).some((f) => f.input === input && (f.jobId || '') === (jobId || ''))) { toast('info', 'Already in favorites'); return; }
   const name = await promptDialog('Save favorite', { value: lastPreview?.info?.name || input, placeholder: 'Name' });
   if (name == null) return;
   const list = [...(S.settings.favorites || []), { name: name.trim() || input, input, jobId, icon: lastPreview?.info?.icon || '' }];
@@ -1336,11 +1337,14 @@ async function loadServers(more) {
   const r = await call('/ui/servers', { placeId, cursor: more ? srvCursor : '', sortOrder: $('#srv-sort').value, excludeFull: $('#srv-hide-full').checked });
   srvCursor = r.next;
   if (r.info) {
+    const same = (v) => { try { return parsePlace(String(v || '')) === placeId; } catch { return false; } };
+    const isTarget = same(($('#launch-input') || {}).value);
+    const isFav = (S.settings.favorites || []).some((f) => same(f.input) && !f.jobId);
     $('#srv-game').innerHTML = `<div class="srv-head">${r.info.icon ? `<img src="${esc(r.info.icon)}" alt="">` : ''}<div><div style="font-size:16px;font-weight:650">${esc(r.info.name || placeId)}</div>
       <div class="muted">${fmtNum(r.info.playing)} playing · max ${r.info.maxPlayers ?? '?'} per server · place ${placeId}</div>
-      <div class="btn-row" style="margin-top:8px"><button class="btn sm" id="srv-use">Use as launch target</button><button class="btn sm" id="srv-fav">${icon('star')}Favorite</button></div></div></div>`;
-    $('#srv-use').onclick = () => { setTarget(String(placeId)); showTab('accounts'); };
-    $('#srv-fav').onclick = () => run(async () => { await call('/ui/favorites', { list: [...(S.settings.favorites || []), { name: r.info.name || String(placeId), input: String(placeId), jobId: '', icon: r.info.icon || '' }] }); toast('ok', 'Saved to favorites'); });
+      <div class="btn-row" style="margin-top:8px">${isTarget ? '' : '<button class="btn sm" id="srv-use">Use as launch target</button>'}${isFav ? `<button class="btn sm" disabled>${icon('star')}In favorites</button>` : `<button class="btn sm" id="srv-fav">${icon('star')}Favorite</button>`}</div></div></div>`;
+    if ($('#srv-use')) $('#srv-use').onclick = () => { setTarget(String(placeId)); showTab('play'); };
+    if ($('#srv-fav')) $('#srv-fav').onclick = () => run(async () => { await call('/ui/favorites', { list: [...(S.settings.favorites || []), { name: r.info.name || String(placeId), input: String(placeId), jobId: '', icon: r.info.icon || '' }] }); toast('ok', 'Saved to favorites'); const fb = $('#srv-fav'); if (fb) { fb.disabled = true; fb.innerHTML = `${icon('star')}In favorites`; fb.removeAttribute('id'); } });
   }
   const rows = r.servers.map((s) => {
     const pct = Math.round((s.playing / s.maxPlayers) * 100);
@@ -1361,7 +1365,7 @@ $('#srv-table').addEventListener('click', (e) => run(async () => {
   const j = e.target.closest('[data-join]'); const c = e.target.closest('[data-copy]'); const u = e.target.closest('[data-use]');
   if (j) { const ids = needSel(); await call('/ui/launch', { ids, target: { type: 'job', placeId: srvPlaceId, jobId: j.dataset.join, label: `${srvPlaceId} / ${j.dataset.join.slice(0, 8)}` } }); toast('info', `Joining with ${ids.length} account(s)`); }
   if (c) await ACT.copy(c.dataset.copy, 'Job ID');
-  if (u) { setTarget(String(srvPlaceId), u.dataset.use); showTab('accounts'); }
+  if (u) { setTarget(String(srvPlaceId), u.dataset.use); showTab('play'); }
 }));
 bind($('#btn-find-user'), async () => {
   const r = await call('/ui/find-user', { user: $('#find-user').value.trim() });

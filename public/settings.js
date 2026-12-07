@@ -53,6 +53,23 @@ const GOALS = [
 ];
 const toggleNum = (k, on, unit, opts) => ({ c: 'togglenum', k, on, unit, opts });
 
+// type-to-set for custom rows: pick a pill by its name, or flip a switch
+function pickBy(cid, opts) {
+  return {
+    parse: (v) => { const h = opts.find(([o, t]) => o === v || t.toLowerCase() === v) || opts.find(([, t]) => t.toLowerCase().startsWith(v)); return h ? { value: h[0], show: h[1] } : null; },
+    set: (v) => { const b = $(`#settings-form [data-c="${cid}"] [data-v="${v}"]`); if (b) onPill(cid, v, b); return null; },
+  };
+}
+function onOff(cid, patch) {
+  return {
+    parse: (v) => (/^(on|yes|true|enable|enabled)$/.test(v) ? { value: true, show: 'on' } : /^(off|no|false|disable|disabled)$/.test(v) ? { value: false, show: 'off' } : null),
+    set: (v) => { const el = $(`#settings-form [data-c="${cid}"]`); if (el) el.checked = v; return patch(v); },
+  };
+}
+const CORNERS = [['square', 'Square'], ['soft', 'Soft'], ['default', 'Default'], ['round', 'Round'], ['rounder', 'Rounder']];
+const DENSITY = [['detailed', 'Detailed'], ['compact', 'Compact']];
+const MOTION = [['on', 'On'], ['reduced', 'Reduced'], ['off', 'Off']];
+
 function rowsSchema() {
   const st = S.settings;
   const perAccCaps = S.accounts.filter((a) => a.perf && Number(a.perf.fpsCap) > 0).map((a) => `${nameOf(a)} (${a.perf.fpsCap})`);
@@ -124,9 +141,9 @@ function rowsSchema() {
           set: (v) => { setThemeMode(v); $$('#settings-form [data-c="look.theme"]').forEach((p) => pickPill(p, v)); return null; }, html: () => ctl.pills('look.theme', [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']], look.get('themeMode', store.get('theme', 'dark'))) },
         { id: 'themes', t: 'Themes', d: 'Ready-made colours to start from. Pick one, then change anything.', goals: ['look'], c: 'custom', wide: true, html: themesCtl },
         { id: 'accent', t: 'Accent colour', d: 'Buttons, switches and highlights. Pick a preset or any colour.', goals: ['look'], c: 'custom', wide: true, html: accentCtl },
-        { id: 'corners', t: 'Corners', d: 'How round panels, buttons and the navigation bar are.', goals: ['look'], c: 'custom', html: () => ctl.pills('look.corners', [['square', 'Square'], ['soft', 'Soft'], ['default', 'Default'], ['round', 'Round'], ['rounder', 'Rounder']], look.get('corners', 'default')) },
-        { id: 'density', t: 'Density', d: 'Row height in the accounts list.', goals: ['look'], c: 'custom', html: () => ctl.pills('look.density', [['detailed', 'Detailed'], ['compact', 'Compact']], store.get('compact', false) ? 'compact' : 'detailed') },
-        { id: 'motion', t: 'Motion', d: 'Liquid motion: pills flow, pages pour in, controls stretch. Kept on this PC.', goals: ['look'], c: 'custom', html: () => ctl.pills('look.motion', [['on', 'On'], ['reduced', 'Reduced'], ['off', 'Off']], look.get('motion9', 'on')) },
+        { id: 'corners', t: 'Corners', d: 'How round panels, buttons and the navigation bar are.', goals: ['look'], c: 'custom', ...pickBy('look.corners', CORNERS), html: () => ctl.pills('look.corners', CORNERS, look.get('corners', 'default')) },
+        { id: 'density', t: 'Density', d: 'Row height in the accounts list.', goals: ['look'], c: 'custom', ...pickBy('look.density', DENSITY), html: () => ctl.pills('look.density', DENSITY, store.get('compact', false) ? 'compact' : 'detailed') },
+        { id: 'motion', t: 'Motion', d: 'Liquid motion: pills flow, pages pour in, controls stretch. Kept on this PC.', goals: ['look'], c: 'custom', ...pickBy('look.motion', MOTION), html: () => ctl.pills('look.motion', MOTION, look.get('motion9', 'on')) },
       ] },
       { id: 'window', title: 'Window', rows: [
         { id: 'tray', t: 'Close to tray', d: 'The window hides; running clients and auto-rejoin keep working. Open it again from the tray icon.', c: 'toggle', get: () => !!st.tray.closeToTray, set: (v) => ({ tray: { closeToTray: v, ...(v ? { enabled: true } : {}) } }) },
@@ -151,13 +168,13 @@ function rowsSchema() {
       { id: 'data', title: 'Data', rows: [
         { id: 'folder', t: 'Data folder', d: S.dataDir || '', mono: true, c: 'custom', html: () => ctl.btn('Open', 'data-act="open-data"') + ctl.btn('Open logs', 'data-act="open-logs"') },
         { id: 'backups', t: 'Backups', d: 'Copies of your vault (still encrypted), settings and run history. One is made each day; the newest 10 are kept.', c: 'custom', html: () => ctl.btn('Back up now', 'data-act="backup-now"'), extra: () => '<div id="backup-box" class="row-extra small"></div>' },
-        { id: 'cleanlogs', t: 'Clean Roblox logs', d: 'Deletes Roblox\'s own log files older than a day, once an hour. They pile up to gigabytes with many clients.', goals: ['memory'], c: 'custom', html: () => ctl.btn('Clean now', 'data-act="clean-logs"') + ctl.toggle('cleanlogs', st.cleanRobloxLogs) },
+        { id: 'cleanlogs', t: 'Clean Roblox logs', d: 'Deletes Roblox\'s own log files older than a day, once an hour. They pile up to gigabytes with many clients.', goals: ['memory'], c: 'custom', ...onOff('cleanlogs', (v) => ({ cleanRobloxLogs: v })), html: () => ctl.btn('Clean now', 'data-act="clean-logs"') + ctl.toggle('cleanlogs', st.cleanRobloxLogs) },
         { id: 'diag', t: 'Diagnostics', d: 'A text file for bug reports. Cookies, passwords, webhooks, account names and your Windows user name are left out.', c: 'custom', html: () => ctl.btn('Export', 'data-act="diag"') },
       ] },
     ] },
     { area: 'About', icon: 'hex', secs: [
       { id: 'about', title: 'About', rows: [
-        { id: 'updates', t: 'Check for updates', d: updateLine(), c: 'custom', html: () => ctl.btn('Check now', 'data-act="update-check"') + ctl.toggle('updates', st.checkUpdates !== false) },
+        { id: 'updates', t: 'Check for updates', d: updateLine(), c: 'custom', ...onOff('updates', (v) => ({ checkUpdates: v })), html: () => ctl.btn('Check now', 'data-act="update-check"') + ctl.toggle('updates', st.checkUpdates !== false) },
         { id: 'version', t: `10k's Account Manager ${esc(S.update && S.update.current ? S.update.current : '')}`, d: 'Older versions are on the releases page too. They get no fixes and may not open data saved by this one.', c: 'custom', html: () => `<a class="btn sm" href="https://github.com/chudrys-archive/10k-roblox-account-manager/releases" target="_blank" rel="noopener">Open releases page ${icon('copy')}</a>` },
         { id: 'activity', t: 'Activity log', d: 'Everything the manager did, newest first.', c: 'custom', html: () => ctl.btn('Open', 'data-goto="logs"') },
         { id: 'shortcut', t: 'Desktop shortcut', d: 'Adds a shortcut that opens the manager.', c: 'custom', html: () => ctl.btn('Create', 'data-act="shortcut"') },
