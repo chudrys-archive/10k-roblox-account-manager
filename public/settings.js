@@ -389,6 +389,9 @@ function applySetFilter() {
   const goal = SET.mode === 'goals' ? SET.goal : '';
   const form = $('#settings-form');
   form.classList.toggle('filtering', !!(q || goal));
+  // a typed command ("fps 12") shows the one row it will change
+  const qs = q ? quickSetNow() : null;
+  const only = qs && qs.row ? qs.row.id : '';
   let shown = 0;
   $$('.set-sec', form).forEach((sec) => {
     const rows = $$('.row[data-row]', sec);
@@ -397,12 +400,13 @@ function applySetFilter() {
     else if (rows.length) {
       const titleHit = q && $('h3', sec).textContent.toLowerCase().includes(q);
       rows.forEach((r) => {
-        const hit = (!q || titleHit || r.dataset.q.includes(q)) && (!goal || r.dataset.goals.split(' ').includes(goal));
+        const hit = only ? r.dataset.row === only
+          : (!q || titleHit || r.dataset.q.includes(q)) && (!goal || r.dataset.goals.split(' ').includes(goal));
         r.classList.toggle('hidden', !hit);
         if (hit) any = true;
       });
       $$('.row-sub', sec).forEach((s) => s.classList.toggle('hidden', true));
-    } else any = !goal && sec.textContent.toLowerCase().includes(q);
+    } else any = !goal && !only && sec.textContent.toLowerCase().includes(q);
     if (!q && !goal) $$('.row-sub', sec).forEach((s) => s.classList.remove('hidden'));
     sec.classList.toggle('hidden', !any);
     if (any) shown++;
