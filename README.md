@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.0.8:** Home and Accounts show game names, not place IDs. Play asks before relaunching an account that is already playing. Smoother settings search and server list. Clearer relaunch wording on Home, and a visible Stop button on each card.
+
 **v9.0.7:** Found what froze clients: a second CPU-cap job stacked on top of one from an earlier run of the manager. Caps now reuse one named job per client, and a cap left from an earlier run is lifted when no cap is wanted. Frozen clients show "Not responding".
 
 **v9.0.6:** The manager can no longer freeze when a Roblox client freezes (its log is read on a background thread and a stuck file is skipped). Fixed the squished selected row on Accounts, the quit dialog checkbox, and an install that failed while an old copy was still open.
