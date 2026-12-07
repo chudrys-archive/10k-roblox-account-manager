@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.4.4:** Makes sure the switch to black runs once for everyone, including anyone who installed 9.4.2.
+
 **v9.4.3:** The black primary colour also replaces the older named accents (Blue, Teal and others).
 
 **v9.4.2:** Black is the default primary colour (buttons, switches, the page bar), with a light outline on the dark theme. Pick any other colour in Appearance, or type it: "primary blue", "accent #ff8800".
