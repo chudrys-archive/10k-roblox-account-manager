@@ -68,9 +68,8 @@ test('the barely-run preset is valid and recognised after it is applied', () => 
   s.data = JSON.parse(JSON.stringify(DEFAULTS));
   s.save = () => {}; s.emit = () => {};
   s.update(expandPreset(p.settings));
-  assert.strictEqual(s.data.cpuCapPct, 7);
+  assert.strictEqual(s.data.cpuCapPct, 0, 'no hard CPU cap: it froze clients on older PCs');
   assert.strictEqual(s.data.workingSetCapMB, 0);
-  assert.strictEqual(s.data.cpuCapSpareFront, false);
   assert.strictEqual(s.data.clientPriority, 'BelowNormal');
   assert.strictEqual(s.data.watchdog.enabled, false);
   assert.strictEqual(matchPreset(s.data), 'barely');

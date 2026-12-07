@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.2.3:** Max alts only makes clients lighter. It no longer sets a hard CPU cap (that froze a client on an older PC) or touches executor, anti-AFK or schedule settings.
+
 **v9.2.2:** An account that was reconnecting when the manager closed or updated is brought back when it opens again.
 
 **v9.2.1:** Small clients are borderless with no title bar, so the game fills the whole tile. Real check marks, clearer preset previews.

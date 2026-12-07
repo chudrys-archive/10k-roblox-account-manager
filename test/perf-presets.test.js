@@ -70,7 +70,7 @@ test('gateRoom: the launch gate plan, minus the clients already running', () => 
   assert.strictEqual(gateRoom({ limitGB: 100, keepGB: 6, running: 0, peakGB: null, floorGB: 8 }), Math.floor(94 / 9.2));
 });
 
-test('presets: the barely-run preset pins every toggle, leaves personal settings alone, and is recognised', () => {
+test('presets: Max alts only makes clients lighter, leaves everything else alone, and is recognised', () => {
   const s = Object.create(Settings.prototype);
   s.data = JSON.parse(JSON.stringify(DEFAULTS));
   s.data.alerts.webhook = 'https://discord.com/api/webhooks/1/abc';
@@ -83,11 +83,9 @@ test('presets: the barely-run preset pins every toggle, leaves personal settings
   assert.strictEqual(s.data.watchdog.startOnEnable, false);
   // not pinned by the preset: the user's own choice (default on) is kept
   assert.strictEqual(s.data.watchdog.resumeAfterRestart, DEFAULTS.watchdog.resumeAfterRestart);
-  assert.strictEqual(s.data.executor.relaunch, false);
-  assert.strictEqual(s.data.onAlreadyRunning, 'skip');
-  assert.strictEqual(s.data.antiAfk.enabled, false);
-  assert.strictEqual(s.data.schedule.enabled, false);
-  assert.strictEqual(s.data.captchaGuard.enabled, true);
+  assert.strictEqual(s.data.executor.relaunch, DEFAULTS.executor.relaunch, 'executor settings are not the preset\'s business');
+  assert.strictEqual(s.data.antiAfk.enabled, DEFAULTS.antiAfk.enabled);
+  assert.strictEqual(s.data.cpuCapPct, 0);
   assert.strictEqual(s.data.alerts.webhook, 'https://discord.com/api/webhooks/1/abc');
   assert.strictEqual(s.data.favorites.length, 1);
   assert.strictEqual(s.data.executor.path, 'C:\\x\\exec.exe');
