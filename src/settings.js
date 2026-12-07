@@ -6,7 +6,7 @@ const { validName } = require('./executor');
 
 const FILE = path.join(DATA, 'settings.json');
 // Bump when the safe defaults change. Installs saved at an older version get the safe defaults once.
-const SETTINGS_VERSION = 4;
+const SETTINGS_VERSION = 5;
 
 const DEFAULTS = {
   settingsVersion: SETTINGS_VERSION,
@@ -71,7 +71,7 @@ const DEFAULTS = {
     badChecksToRestart: 3,
     disconnectGraceSec: 45,    // log says disconnected and no rejoin within this -> restart
     relaunchDelaySec: 60,       // first rejoin; repeated rejoins back off (x2 each, max 10 min)
-    killHungAfterSec: 0,        // 0 = never force-kill a frozen client (a kill also closes any executor in it)
+    killHungAfterSec: 180,      // Auto reconnect: a client frozen this long (Windows: not responding) is closed and comes back. 0 = never
     screenCheckSec: 0,          // 0 = off; otherwise look at each keep-alive client's window this often (frozen picture, error dialogs). Reads the screen in memory, stores nothing
     frozenMin: 20,              // screen check: restart a client whose picture has not changed for this many minutes
     noJoinRestartMin: 0,        // 0 = off; otherwise restart a client that is running but has not joined any server for this many minutes (set it above your longest round)
@@ -188,6 +188,10 @@ class Settings extends EventEmitter {
       Object.assign(this.data, { restartAboveMB: 0, closeAfterMin: 0, graphicsApi: 'auto' });
       // keep-alive stays on for anyone who used it: a closed client is still relaunched
       if (saved.watchdog && (saved.watchdog.enabled === true || saved.watchdog.rejoin === true)) this.data.watchdog.restartOnCrash = true;
+    }
+    if (Object.keys(saved).length && from < 5) {
+      // one-time (9.2.4): Auto reconnect also brings back a client that has been frozen for 3 minutes
+      if (!(this.data.watchdog.killHungAfterSec > 0)) this.data.watchdog.killHungAfterSec = 180;
     }
     { // a file from before Auto-rejoin and Auto-restart were split out: a watchdog that was on means both
       const sw = saved.watchdog || {};

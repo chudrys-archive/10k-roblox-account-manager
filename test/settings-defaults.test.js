@@ -23,7 +23,7 @@ test('an install saved before the safe defaults gets them once, and keeps everyt
   const d = s.get();
   assert.equal(d.antiAfk.enabled, false);
   assert.equal(d.antiAfk.intervalMin, 12, 'other anti-AFK values are kept');
-  assert.equal(d.watchdog.killHungAfterSec, 0);
+  assert.equal(d.watchdog.killHungAfterSec, 180); // Auto reconnect brings back a client frozen for 3 minutes (9.2.4)
   assert.equal(d.watchdog.restartEveryMin, 0);
   assert.equal(d.fastProfile, 'off');
   assert.equal(d.fpsCap, 0);
@@ -34,9 +34,9 @@ test('an install saved before the safe defaults gets them once, and keeps everyt
   assert.equal(d.onAlreadyRunning, 'skip');
   assert.equal(d.alerts.webhook, 'https://discord.com/api/webhooks/1/abc', 'alerts are kept');
   assert.equal(d.favorites[0].name, 'keep me', 'favorites are kept');
-  assert.equal(d.settingsVersion, 4);
+  assert.equal(d.settingsVersion, 5);
   const onDisk = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  assert.equal(onDisk.settingsVersion, 4, 'migration is written to disk');
+  assert.equal(onDisk.settingsVersion, 5, 'migration is written to disk');
   assert.equal(DEFAULTS.antiAfk.enabled, false, 'DEFAULTS is not mutated by the migration');
 });
 
@@ -51,9 +51,9 @@ test('a fresh install starts on the safe defaults', () => {
   fs.rmSync(FILE, { force: true });
   const d = new Settings().get();
   assert.equal(d.antiAfk.enabled, false);
-  assert.equal(d.watchdog.killHungAfterSec, 0);
+  assert.equal(d.watchdog.killHungAfterSec, 180); // Auto reconnect brings back a client frozen for 3 minutes (9.2.4)
   assert.equal(d.onAlreadyRunning, 'skip');
-  assert.equal(d.settingsVersion, 4);
+  assert.equal(d.settingsVersion, 5);
 });
 
 test('a fresh install is set up for several clients plus an executor', () => {
@@ -63,7 +63,7 @@ test('a fresh install is set up for several clients plus an executor', () => {
   assert.equal(d.executor.enabled, true);
   assert.equal(d.executor.openBeforeClients, true);
   assert.equal(d.executor.path, '');          // nothing is guessed: the path is filled in once an executor is seen running
-  assert.equal(d.watchdog.killHungAfterSec, 0); // a force-kill would also close the executor
+  assert.equal(d.watchdog.killHungAfterSec, 180); // Auto reconnect brings back a client frozen for 3 minutes (9.2.4)
 });
 
 test('a fresh install runs clients small, slow and plain for idle use', () => {
@@ -118,7 +118,7 @@ test('an install saved on version 2 gets calmer pacing once, and never loses a c
   assert.equal(d.watchdog.badChecksToRestart, 3);
   assert.equal(d.watchdog.graceSec, 240);
   assert.equal(d.watchdog.disconnectGraceSec, 45);
-  assert.equal(d.settingsVersion, 4);
+  assert.equal(d.settingsVersion, 5);
   fs.writeFileSync(FILE, JSON.stringify({
     settingsVersion: 2, launchDelaySec: 45, signInGapSec: 300,
     watchdog: { relaunchDelaySec: 120, maxRelaunchesPerHour: 3, breakerDisconnects: 2 },
@@ -142,7 +142,7 @@ test('an install saved on version 3 keeps reconnecting, with nothing that restar
   assert.equal(w.presenceCheck, false);
   assert.equal(w.noJoinRestartMin, 0);
   assert.equal(w.restartEveryMin, 0);
-  assert.equal(w.killHungAfterSec, 0);
+  assert.equal(w.killHungAfterSec, 180);
   assert.equal(w.restartOnCrash, true, 'a closed client is still relaunched');
   assert.equal(w.enabled, true);
 });

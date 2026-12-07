@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.2.4:** Auto reconnect also brings back a client that has been frozen (not responding) for 3 minutes.
+
 **v9.2.3:** Max alts only makes clients lighter. It no longer sets a hard CPU cap (that froze a client on an older PC) or touches executor, anti-AFK or schedule settings.
 
 **v9.2.2:** An account that was reconnecting when the manager closed or updated is brought back when it opens again.

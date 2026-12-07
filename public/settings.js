@@ -116,7 +116,7 @@ function rowsSchema() {
         { id: 'mainout', t: 'Keep MAIN out of select-all', d: 'Select all on Play leaves your Main account out.', goals: ['safe'], c: 'toggle', k: 'mainOutOfSelectAll' },
       ] },
       { id: 'recovery', title: 'Recovery', rows: [
-        { id: 'reconnect', t: 'Auto reconnect', al: 'autoreconnect reconnect rejoin relaunch keepalive keep alive crash', d: 'When an account drops (kicked, disconnected, crashed or closed), it comes back into the same game.', more: 'Press Stop in the manager to close a client for good. A running client is never restarted because Roblox says it is not in a game.', goals: ['ingame'], c: 'toggle',
+        { id: 'reconnect', t: 'Auto reconnect', al: 'autoreconnect reconnect rejoin relaunch keepalive keep alive crash', d: 'When an account drops (kicked, disconnected, crashed, frozen or closed), it comes back into the same game.', more: 'Press Stop in the manager to close a client for good. A running client is never restarted because Roblox says it is not in a game.', goals: ['ingame'], c: 'toggle',
           get: () => !!(st.watchdog.rejoin || st.watchdog.restartOnCrash), set: (v) => ({ watchdog: { rejoin: v, restartOnCrash: v } }) },
         { id: 'giveup', t: 'Give up after', d: 'Stops reconnecting an account that keeps dropping, so Roblox does not ask it to verify.', goals: ['ingame', 'safe'], c: 'custom',
           html: () => `${ctl.num('giveup.n', st.watchdog.breakerDisconnects, '', { min: 0, max: 50, w: 58 })}<span class="mid">tries in</span>${ctl.num('giveup.m', st.watchdog.breakerWindowMin, 'min', { min: 5, max: 1440, w: 64 })}` },
