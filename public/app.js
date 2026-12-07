@@ -1831,7 +1831,9 @@ $('#settings-form').addEventListener('mouseover', (e) => {
   if (!box) return;
   if (!b || !S || !S.presets) { box.textContent = ''; return; }
   const p = S.presets.list.find((x) => x.id === b.dataset.preset);
-  box.textContent = p && p.changes.length ? 'Would change: ' + p.changes.map((c) => c.label + ' ' + presetValue(c.key, c.from) + ' \u2192 ' + presetValue(c.key, c.to)).join(' \u00b7 ') : '';
+  // a short preview: the first few changes, then a count, so hovering a card never fills the page
+  const ch = p ? p.changes : [];
+  box.textContent = ch.length ? `Changes ${ch.length} setting${ch.length === 1 ? '' : 's'}: ` + ch.slice(0, 3).map((c) => c.label + ' \u2192 ' + presetValue(c.key, c.to)).join(', ') + (ch.length > 3 ? ` and ${ch.length - 3} more` : '') : '';
 });
 $('#settings-form').addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-preset]');

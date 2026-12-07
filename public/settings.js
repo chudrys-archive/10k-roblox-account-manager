@@ -243,14 +243,17 @@ function shareBlock() {
 function executorBlock() {
   const x = S.settings.executor;
   const rows = [
-    { id: 'exon', t: 'Watch the executor', d: 'Keeps track of the executor that runs next to your clients. It never touches a Roblox client.', c: 'toggle', k: 'executor.enabled' },
+    // one switch: watch it, open it before clients launch, and open it again if it closes
+    { id: 'exon', t: 'Keep the executor open', al: 'executor watch relaunch reopen before', d: 'Opens it before clients launch and again if it closes. It never touches a Roblox client.', c: 'toggle',
+      get: () => !!(x && x.enabled), set: (v) => ({ executor: { enabled: v, relaunch: v, openBeforeClients: v } }) },
     { id: 'expath', t: 'Executor location', d: 'Pick one below, or paste the path to its .exe.', c: 'text', k: 'executor.path', ph: 'C:\\...\\Executor.exe', w: 300 },
-    { id: 'exre', t: 'Open it again if it closes', d: 'Only after it was open. While this is on, closing it yourself opens it again.', c: 'toggle', k: 'executor.relaunch' },
-    { id: 'exbefore', t: 'Open it before clients launch', d: 'Many executors only attach to clients that start after them.', c: 'toggle', k: 'executor.openBeforeClients' },
-    { id: 'exstart', t: 'Open it with the manager', d: 'Starts it when the manager starts, if it is not open already.', c: 'toggle', k: 'executor.startWithManager' },
     { id: 'exadmin', t: 'Needs administrator rights', d: 'Opens it with Run as administrator, so Windows asks each time unless you set it up once below.', c: 'toggle', k: 'executor.asAdmin' },
+    { id: 'exre', t: 'Open it again if it closes', hidden: true, c: 'toggle', k: 'executor.relaunch' },
+    { id: 'exbefore', t: 'Open it before clients launch', hidden: true, c: 'toggle', k: 'executor.openBeforeClients' },
+    { id: 'exstart', t: 'Open it with the manager', hidden: true, c: 'toggle', k: 'executor.startWithManager' },
   ];
-  return `<div class="rows">${rows.map(rowHtml).join('')}<div class="row-extra pad"><div id="exec-finder"></div></div></div>${x ? '' : ''}`;
+  for (const r of rows) ROWS.set(r.id, r); // custom-block rows save through the same handler as the rest
+  return `<div class="rows">${rows.filter((r) => !r.hidden).map(rowHtml).join('')}<div class="row-extra pad"><div id="exec-finder"></div></div></div>`;
 }
 
 const ALERT_EVENTS = [['crash', 'Client crashed or closed'], ['disconnect', 'Kicked or disconnected'], ['sameAccount', 'Signed in elsewhere'], ['invalid', 'Sign-in expired'], ['throttled', 'Gave up rejoining'], ['launchFail', 'Launch failed'], ['executor', 'Executor closed'], ['memory', 'Memory running low']];
@@ -262,6 +265,7 @@ function discordBlock() {
     { id: 'quiet', t: 'Quiet hours', d: 'Holds back everything except errors during these hours.', c: 'custom',
       html: () => `<input type="time" class="tx" data-c="quiet.start" value="${esc(a.quiet.start)}" style="width:118px"><span class="mid">to</span><input type="time" class="tx" data-c="quiet.end" value="${esc(a.quiet.end)}" style="width:118px">${ctl.toggle('quiet.on', a.quiet.enabled)}` },
   ];
+  for (const r of rows) if (r.k) ROWS.set(r.id, r);
   const ev = ALERT_EVENTS.map(([k, t]) => `<label class="chk"><input type="checkbox" data-c="ev.${k}" ${a.events[k] ? 'checked' : ''}><i></i>${esc(t)}</label>`).join('');
   return `<div class="rows">${rows.map(rowHtml).join('')}<div class="row"><div class="row-t"><b>Send an alert when</b><p>Each alert goes out at most once every ${esc(a.cooldownMin)} minutes per account.</p></div><div class="row-c">${ctl.btn(`${icon('bell')}Send test`, 'data-act="alert-test"')}</div></div><div class="row-extra pad"><div class="chks">${ev}</div></div></div>`;
 }

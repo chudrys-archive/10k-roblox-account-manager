@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.4.1:** Executor watch is one switch, "Keep the executor open" (it opens before clients and again if it closes). Fixes the executor switches and the Discord webhook box, which did not save. Hovering a preset shows a short summary.
+
 **v9.4.0:** Fewer, combined settings. Performance is now Presets, Graphics (FPS cap, one Lowest graphics switch that covers every graphics saving) and Clients (Start clients: Normal, Tiny or Hidden; Keep memory low; Spread over CPU cores). Auto reconnect holds its rest rule, and Launching keeps only the gap and the panic hotkey. Removed rows can still be set by typing.
 
 **v9.3.7:** Recent runs now say "dropped: kicked from the game" when auto reconnect replaced a client, not "closed on purpose". A client without a readable log shows "in game" while it is connected to a server.
