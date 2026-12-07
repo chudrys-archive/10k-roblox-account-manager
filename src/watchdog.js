@@ -387,7 +387,8 @@ class Watchdog extends EventEmitter {
     for (const p of plan) {
       if (this.launcher.byAccount(p.id).length || this.launcher.pending.has(p.id)) continue;
       const s = this.st(p.id);
-      s.armed = true; s.resumed = true; s.nextAttemptAt = p.at; s.msg = 'resuming after a restart';
+      const rest = saved && saved.restUntil && Number(saved.restUntil[p.id]) > p.at ? Number(saved.restUntil[p.id]) : 0;
+      s.armed = true; s.resumed = true; s.nextAttemptAt = rest || p.at; s.msg = rest ? 'resting, then reconnecting' : 'resuming after a restart';
       const acc = this.accounts.get(p.id);
       if (acc) this.note(acc, 'resume', 'The manager restarted while this account was running. Bringing it back.');
       n++;
@@ -402,10 +403,13 @@ class Watchdog extends EventEmitter {
     const ids = (this.accounts.list || []).filter((a) => a.keepAlive && a.keepAlive.enabled && this.st(a.id).armed).map((a) => a.id);
     // armed accounts with no client are mid-reconnect: those come back after a manager restart even with resume off
     const pending = ids.filter((id) => !this.launcher.byAccount(id).length);
-    const key = JSON.stringify([ids, pending]);
+    // a reconnect that is resting (rejoin budget spent) keeps its "back at" time across a restart
+    const restUntil = {};
+    for (const id of pending) { const t = this.st(id).nextAttemptAt; if (t && t - now > 60e3) restUntil[id] = t; }
+    const key = JSON.stringify([ids, pending, restUntil]);
     if (key === this.resumeSaved && now - this.resumeSavedAt < RESUME_REFRESH_MS) return;
     this.resumeSaved = key; this.resumeSavedAt = now;
-    try { atomicWrite(this.resumeFile, JSON.stringify({ at: now, accounts: ids, pending })); } catch (e) { log.warn('could not save the resume list: ' + e.message); }
+    try { atomicWrite(this.resumeFile, JSON.stringify({ at: now, accounts: ids, pending, restUntil })); } catch (e) { log.warn('could not save the resume list: ' + e.message); }
   }
 
   pickTarget(acc, s, w) {

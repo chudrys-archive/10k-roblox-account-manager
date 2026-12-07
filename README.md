@@ -2,6 +2,8 @@
 
 A from-scratch, zero-dependency Roblox multi-account manager for Windows. It's a Node.js service plus a local web UI that opens in its own Edge app window.
 
+**v9.3.1:** A resting account keeps its "back at" time if the manager restarts.
+
 **v9.3.0:** Auto reconnect no longer switches itself off for an account that keeps dropping. It closes the client, rests it until the time window clears (shown as "back at 10:42 PM"), and then brings it back by itself. The setting is now called "Rest after".
 
 **v9.2.11:** The Settings button opens at Launching; the Performance button opens at the top.

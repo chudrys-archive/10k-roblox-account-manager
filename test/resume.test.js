@@ -145,3 +145,14 @@ test('quitting with "close the clients" clears the list; quitting and leaving th
   await b.wd.tick();
   assert.deepEqual(JSON.parse(fs.readFileSync(b.resumeFile, 'utf8')).accounts, [], 'a tick after stop does not write it back');
 });
+
+test('a resting account keeps its "back at" time across a manager restart', async () => {
+  const file = path.join(process.env.IRAM_DATA_DIR, 'rest.json');
+  const backAt = Date.now() + 40 * 60e3;
+  fs.writeFileSync(file, JSON.stringify({ at: Date.now() - 30e3, accounts: ['a1'], pending: ['a1'], restUntil: { a1: backAt } }));
+  const { wd, launcher } = setup({ file });
+  await wd.tick();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(wd.st('a1').nextAttemptAt, backAt);
+  assert.equal(launcher.launches.length, 0, 'still resting');
+});
